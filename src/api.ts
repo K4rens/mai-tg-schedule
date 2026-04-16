@@ -106,26 +106,21 @@ function parseScheduleHtml(html: string, targetDate: Date): Lesson[] {
 
   // === ТОЧКА НАСТРОЙКИ СЕЛЕКТОРОВ ===
   // Найди блок нужного дня. Проверь селектор в DevTools!
-  let targetDayBlock: cheerio.Cheerio<cheerio.Element> | null = null;
+  let targetDayBlock: ReturnType<typeof $> | null = null;
 
-  // Перебираем блоки дней — ищем тот, чей заголовок совпадает с нужным днём
-  $(".sc-table-col").each((_, el) => {
-    const headerText = $(el).find(".sc-day-header, .sc-title").text();
+  $('.sc-table-col').each((_, el) => {
+    const headerText = $(el).find('.sc-day-header, .sc-title').text();
     if (headerText.includes(targetDayName)) {
-      targetDayBlock = $(el) as unknown as cheerio.Cheerio<cheerio.Element>;
+      targetDayBlock = $(el);
     }
   });
 
   if (!targetDayBlock) {
-    // День не найден в расписании — выходной или данных нет
     return [];
   }
 
-  // === ТОЧКА НАСТРОЙКИ: парсинг пар ===
-  // Каждая пара — строка внутри блока дня
-  (targetDayBlock as cheerio.Cheerio<cheerio.Element>)
-    .find(".sc-table-row, .sc-lesson")
-    .each((_, row) => {
+  (targetDayBlock as ReturnType<typeof $>).find('.sc-table-row, .sc-lesson').each((_, row) => {
+    
       const $row = $(row);
 
       // === АДАПТИРУЙ ЭТИ СЕЛЕКТОРЫ под реальный HTML МАИ ===
