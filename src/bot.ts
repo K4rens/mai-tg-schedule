@@ -28,17 +28,13 @@ bot.use(async (ctx, next) => {
 function navKeyboard() {
   return Markup.inlineKeyboard([
     [
-      Markup.button.callback("⬅️ Пред. день", "prev_day"),
-      Markup.button.callback("🏠 Сегодня", "today"),
-      Markup.button.callback("➡️ След. день", "next_day"),
+      Markup.button.callback("◀️", "prev_day"),
+      Markup.button.callback("🏠", "today"),
+      Markup.button.callback("▶️", "next_day"),
     ],
-    [
-      Markup.button.callback("📅 Вся неделя", "week"),
-      Markup.button.callback("🔄 Сменить группу", "change_group"),
-    ],
+    [Markup.button.callback("По дням", "week")],
   ]);
 }
-
 async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
   const state = getUser(userId);
   if (!state) {
