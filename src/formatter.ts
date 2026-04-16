@@ -1,6 +1,5 @@
 import { Lesson } from "./types.ts";
 
-// Эмодзи для типов занятий
 const TYPE_EMOJI: Record<string, string> = {
   ЛК: "📖", // Лекция
   ПЗ: "✏️", // Практика
@@ -48,7 +47,6 @@ export function formatDaySchedule(
 
   const lines: string[] = [];
 
-  // Заголовок
   lines.push(`📚 *${escapeMarkdown(group)}*`);
   lines.push(`📅 ${dayName}, ${dateStr}`);
   lines.push("");
@@ -58,7 +56,6 @@ export function formatDaySchedule(
     return lines.join("\n");
   }
 
-  // Список пар
   lessons.forEach((lesson, idx) => {
     const typeEmoji = TYPE_EMOJI[lesson.type] ?? "📝";
     const typeLabel = lesson.type ? ` (${lesson.type})` : "";
@@ -100,7 +97,7 @@ export function formatWeekSchedule(
   );
   lines.push("");
 
-  // Пн–Сб (1–6)
+
   for (let dayOfWeek = 1; dayOfWeek <= 6; dayOfWeek++) {
     const lessons = weekData.get(dayOfWeek) ?? [];
     const dayName = DAY_NAMES[dayOfWeek];
@@ -123,7 +120,6 @@ export function formatWeekSchedule(
   return lines.join("\n").trim();
 }
 
-/** Форматирует сообщение об ошибке */
 export function formatError(error: unknown): string {
   if (error instanceof Error) {
     if (error.message === "GROUP_NOT_FOUND") {
@@ -137,16 +133,11 @@ export function formatError(error: unknown): string {
   return "⚠️ Не удалось загрузить расписание\\. Попробуйте позже\\.";
 }
 
-// -------------------------------------------------------
-// Утилиты
-// -------------------------------------------------------
 
-/** Экранирует спецсимволы Markdown V2 для Telegram */
 export function escapeMarkdown(text: string): string {
   return text.replace(/[_*[\]()~`>#+\-=|{}.!]/g, "\\$&");
 }
 
-/** Склонение слова "пар" */
 function pluralPairs(n: number): string {
   if (n % 10 === 1 && n % 100 !== 11) return "а";
   if ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)) return "ы";
