@@ -1,20 +1,6 @@
 import { Lesson } from "./types";
 
-const TYPE_EMOJI: Record<string, string> = {
-  ЛК: "📖",
-  ПЗ: "✏️",
-  ЛР: "🔬",
-};
-
-const DAY_NAMES = [
-  "Воскресенье",
-  "Понедельник",
-  "Вторник",
-  "Среда",
-  "Четверг",
-  "Пятница",
-  "Суббота",
-];
+const DAY_NAMES_SHORT = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 const MONTH_NAMES = [
   "января",
   "февраля",
@@ -30,31 +16,33 @@ const MONTH_NAMES = [
   "декабря",
 ];
 
+function formatDate(date: Date): string {
+  const day = DAY_NAMES_SHORT[date.getDay()];
+  const d = date.getDate();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  return `${day} ~ ${d}.${m}`;
+}
+
 export function formatDaySchedule(
   group: string,
   date: Date,
   lessons: Lesson[],
 ): string {
-  const dayName = DAY_NAMES[date.getDay()];
-  const dateStr = `${date.getDate()} ${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
-
   const lines: string[] = [];
+
   lines.push(`📚 ${group}`);
-  lines.push(`📅 ${dayName}, ${dateStr}`);
+  lines.push(`${formatDate(date)}`);
   lines.push("");
 
   if (lessons.length === 0) {
-    lines.push("🎉 Выходной! Пар нет.");
+    lines.push("Выходной");
     return lines.join("\n");
   }
 
-  lessons.forEach((lesson, idx) => {
-    const typeEmoji = TYPE_EMOJI[lesson.type] ?? "📝";
-    lines.push(`${idx + 1}. ${lesson.subject}`);
-    lines.push(`   ${typeEmoji} ${lesson.type}`);
-    lines.push(`   🕐 ${lesson.time}`);
-    lines.push(`   👤 ${lesson.teacher || "Не указан"}`);
-    lines.push(`   🚪 ${lesson.room || "Не указана"}`);
+  lessons.forEach((lesson) => {
+    lines.push(lesson.subject);
+    lines.push(`${lesson.teacher}`);
+    lines.push(`${lesson.time}  ${lesson.type}  ${lesson.room}`);
     lines.push("");
   });
 
@@ -66,28 +54,35 @@ export function formatWeekSchedule(
   weekStart: Date,
   weekData: Map<number, Lesson[]>,
 ): string {
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekEnd.getDate() + 6);
-
   const lines: string[] = [];
+
   lines.push(`📚 ${group}`);
-  lines.push(
-    `📅 Неделя: ${weekStart.getDate()} ${MONTH_NAMES[weekStart.getMonth()]} – ${weekEnd.getDate()} ${MONTH_NAMES[weekEnd.getMonth()]}`,
-  );
   lines.push("");
 
-  for (let dayOfWeek = 1; dayOfWeek <= 6; dayOfWeek++) {
+  // Пн=1 ... Вс=0, показываем Пн–Вс
+  const order = [1, 2, 3, 4, 5, 6, 0];
+
+  for (const dayOfWeek of order) {
+    const date = new Date(weekStart);
+    const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    date.setDate(weekStart.getDate() + diff);
+
     const lessons = weekData.get(dayOfWeek) ?? [];
-    const dayName = DAY_NAMES[dayOfWeek];
+    const dateStr = formatDate(date);
+
+    lines.push(`${dateStr}`);
 
     if (lessons.length === 0) {
-      lines.push(`${dayName} — выходной`);
+      lines.push("Выходной");
     } else {
-      lines.push(`${dayName} (${lessons.length} пар)`);
-      lessons.forEach((l) => {
-        lines.push(`  • ${l.time} — ${l.subject}`);
+      lessons.forEach((lesson) => {
+        lines.push("");
+        lines.push(lesson.subject);
+        lines.push(`${lesson.teacher}`);
+        lines.push(`${lesson.time}  ${lesson.type}  ${lesson.room}`);
       });
     }
+
     lines.push("");
   }
 
