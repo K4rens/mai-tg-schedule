@@ -247,8 +247,7 @@ bot.on("text", async (ctx) => {
   setUser(userId, text, today);
 
   await ctx.reply(
-    `✅ Супер! Группа *${escapeMarkdown(text)}* сохранена\\!\n\nЗагружаю расписание на сегодня\\.\\.\\.`,
-    { parse_mode: "MarkdownV2" },
+    `✅ Группа ${text} сохранена\n\nЗагружаю расписание на сегодня...`,
   );
 
   await sendDaySchedule(ctx, userId);
