@@ -20,6 +20,11 @@ if (!BOT_TOKEN) {
 }
 
 const bot = new Telegraf(BOT_TOKEN);
+// Логируем все входящие сообщения
+bot.use(async (ctx, next) => {
+  console.log('Получено обновление:', JSON.stringify(ctx.update, null, 2));
+  return next();
+});
 
 function navKeyboard() {
   return Markup.inlineKeyboard([
@@ -214,9 +219,7 @@ bot.action("week", async (ctx) => {
 
 bot.action("change_group", async (ctx) => {
   await ctx.answerCbQuery();
-  await ctx.reply("✏️ Введите новую группу:\nПример: *М3О\\-318Бк\\-21*", {
-    parse_mode: "MarkdownV2",
-  });
+  await ctx.reply("✏️ Введите новую группу:\nПример: М3О-318Бк-21");
 });
 
 
