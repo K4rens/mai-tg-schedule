@@ -1,4 +1,4 @@
-import { UserState } from "./types.ts";
+import { UserState } from "./types";
 
 const store = new Map<number, UserState>();
 

@@ -4,7 +4,7 @@
 
 import axios from "axios";
 import * as cheerio from "cheerio";
-import { Lesson } from "./types.ts";
+import { Lesson } from "./types";
 
 // Базовый URL расписания МАИ
 // Реальный запрос выглядит так:

@@ -1,4 +1,4 @@
-import { Lesson } from "./types.ts";
+import { Lesson } from "./types";
 
 const TYPE_EMOJI: Record<string, string> = {
   ЛК: "📖", // Лекция

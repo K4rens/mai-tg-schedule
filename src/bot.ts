@@ -2,14 +2,14 @@ import * as dotenv from "dotenv";
 dotenv.config();
 
 import { Telegraf, Markup, Context } from "telegraf";
-import { getSchedule } from "./api.ts";
+import { getSchedule } from "./api";
 import {
   formatDaySchedule,
   formatWeekSchedule,
   formatError,
   escapeMarkdown,
-} from "./formatter.ts";
-import { getUser, setUser, updateDate } from "./storage.ts";
+} from "./formatter";
+import { getUser, setUser, updateDate } from "./storage";
 import type { Lesson } from "./types.ts";
 
 
