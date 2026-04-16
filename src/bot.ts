@@ -15,7 +15,7 @@ import { Lesson } from "./types.ts";
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 if (!BOT_TOKEN) {
-  console.error("❌ Не задан BOT_TOKEN в .env файле!");
+  console.error("❌ Не задан BOT_TOKEN в .env файле");
   process.exit(1);
 }
 
