@@ -10,7 +10,7 @@ import {
   escapeMarkdown,
 } from "./formatter.ts";
 import { getUser, setUser, updateDate } from "./storage.ts";
-import { Lesson } from "./types.ts";
+import type { Lesson } from "./types.ts";
 
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
@@ -39,7 +39,7 @@ function navKeyboard() {
 async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
   const state = getUser(userId);
   if (!state) {
-    await ctx.reply("Введите вашу группу командой /start");
+    await ctx.reply("Запустите бота командой /start");
     return;
   }
 
@@ -56,7 +56,7 @@ async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
 async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
   const state = getUser(userId);
   if (!state) {
-    await ctx.reply("Введите вашу группу командой /start");
+    await ctx.reply("Запустите бота командой /start");
     return;
   }
 
@@ -91,7 +91,6 @@ async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
 
 bot.start(async (ctx) => {
   await ctx.reply(
-    "👋 Привет! Я покажу расписание студента МАИ.\n\n" +
       "Напишите свою группу, чтобы начать.\n" +
       "Пример: *М3О\\-318Бк\\-21*",
     { parse_mode: "MarkdownV2" },
@@ -245,7 +244,7 @@ bot.on("text", async (ctx) => {
   setUser(userId, text, today);
 
   await ctx.reply(
-    `✅ Группа *${escapeMarkdown(text)}* сохранена\\!\n\nЗагружаю расписание на сегодня\\.\\.\\.`,
+    `✅ Супер! Группа *${escapeMarkdown(text)}* сохранена\\!\n\nЗагружаю расписание на сегодня\\.\\.\\.`,
     { parse_mode: "MarkdownV2" },
   );
 
@@ -256,9 +255,9 @@ bot.launch({
   dropPendingUpdates: true, 
 });
 
-console.log("🚀 Бот запущен!");
+console.log("Бот запущен!");
 console.log(
-  `📋 Режим: ${process.env.USE_MOCK === "true" ? "MOCK (тестовый)" : "REAL (парсинг МАИ)"}`,
+  `📋 Режим: ${process.env.USE_MOCK === "true" ? "MOCK (тестовый, моки)" : "REAL (парсинг МАИ)"}`,
 );
 
 process.once("SIGINT", () => bot.stop("SIGINT"));
