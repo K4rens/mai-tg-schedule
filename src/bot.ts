@@ -91,9 +91,9 @@ async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
 
 bot.start(async (ctx) => {
   await ctx.reply(
+    "👋 Привет! Я покажу расписание студента МАИ.\n\n" +
       "Напишите свою группу, чтобы начать.\n" +
-      "Пример: *М3О\\-318Бк\\-21*",
-    { parse_mode: "MarkdownV2" },
+      "Пример: М3О-318Бк-21",
   );
 });
 
