@@ -66,8 +66,6 @@ async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
   }
 
   try {
-    await ctx.reply("⏳ Загружаю расписание на неделю...");
-
     const current = state.currentDate;
     const day = current.getDay();
     const diff = day === 0 ? -6 : 1 - day;
@@ -88,7 +86,18 @@ async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
     }
 
     const text = formatWeekSchedule(state.group, monday, weekData);
-    await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard("week") });
+
+    try {
+      await ctx.editMessageText(text, {
+        parse_mode: "MarkdownV2",
+        ...navKeyboard("week"),
+      });
+    } catch {
+      await ctx.reply(text, {
+        parse_mode: "MarkdownV2",
+        ...navKeyboard("week"),
+      });
+    }
   } catch (err) {
     console.error("Ошибка в sendWeekSchedule:", err);
     await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
@@ -207,7 +216,7 @@ bot.action("today", async (ctx) => {
 });
 
 bot.action("week", async (ctx) => {
-  await ctx.answerCbQuery("Загружаю неделю...");
+  await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   await sendWeekSchedule(ctx, userId);
 });

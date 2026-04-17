@@ -168,7 +168,7 @@ function getMockSchedule(group: string, date: Date): Lesson[] {
       room: "А-101",
     },
     {
-      subject: "Физика",
+      subject: "Функциональное и логическое программирование",
       teacher: "Петрова А.С.",
       time: "10:45–12:15",
       type: "ПЗ",
