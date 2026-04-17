@@ -24,15 +24,21 @@ bot.use(async (ctx, next) => {
   return next();
 });
 
-function navKeyboard() {
-  return Markup.inlineKeyboard([
-    [
-      Markup.button.callback("◀️", "prev_day"),
-      Markup.button.callback("🏠", "today"),
-      Markup.button.callback("▶️", "next_day"),
-    ],
-    [Markup.button.callback("По дням", "week")],
-  ]);
+function navKeyboard(mode: "day" | "week" = "day") {
+  if (mode === "day") {
+    return Markup.inlineKeyboard([
+      [
+        Markup.button.callback("◀️", "prev_day"),
+        Markup.button.callback("🏠", "today"),
+        Markup.button.callback("▶️", "next_day"),
+      ],
+      [Markup.button.callback("📅 По неделям", "week")],
+    ]);
+  } else {
+    return Markup.inlineKeyboard([
+      [Markup.button.callback("📅 По дням", "today")],
+    ]);
+  }
 }
 
 async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
@@ -45,7 +51,7 @@ async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
   try {
     const lessons = await getSchedule(state.group, state.currentDate);
     const text = formatDaySchedule(state.group, state.currentDate, lessons);
-    await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard() });
+    await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard("day") });
   } catch (err) {
     console.error("Ошибка в sendDaySchedule:", err);
     await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
@@ -82,9 +88,10 @@ async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
     }
 
     const text = formatWeekSchedule(state.group, monday, weekData);
-    await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard() });
+    await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard("week") });
   } catch (err) {
-    await ctx.reply(formatError(err), { parse_mode: 'MarkdownV2' });
+    console.error("Ошибка в sendWeekSchedule:", err);
+    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
   }
 }
 
@@ -146,10 +153,11 @@ bot.action("prev_day", async (ctx) => {
     const text = formatDaySchedule(state.group, newDate, lessons);
     await ctx.editMessageText(text, {
       parse_mode: "MarkdownV2",
-      ...navKeyboard(),
+      ...navKeyboard("day"),
     });
   } catch (err) {
-    await ctx.reply(formatError(err), { parse_mode: 'MarkdownV2' });
+    console.error("Ошибка в prev_day:", err);
+    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
   }
 });
 
@@ -168,10 +176,11 @@ bot.action("next_day", async (ctx) => {
     const text = formatDaySchedule(state.group, newDate, lessons);
     await ctx.editMessageText(text, {
       parse_mode: "MarkdownV2",
-      ...navKeyboard(),
+      ...navKeyboard("day"),
     });
   } catch (err) {
-    await ctx.reply(formatError(err), { parse_mode: 'MarkdownV2' });
+    console.error("Ошибка в next_day:", err);
+    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
   }
 });
 
@@ -189,10 +198,11 @@ bot.action("today", async (ctx) => {
     const text = formatDaySchedule(state.group, today, lessons);
     await ctx.editMessageText(text, {
       parse_mode: "MarkdownV2",
-      ...navKeyboard(),
+      ...navKeyboard("day"),
     });
   } catch (err) {
-    await ctx.reply(formatError(err), { parse_mode: 'MarkdownV2' });
+    console.error("Ошибка в today:", err);
+    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
   }
 });
 
