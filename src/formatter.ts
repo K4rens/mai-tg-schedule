@@ -10,6 +10,7 @@ function formatDate(date: Date): string {
 }
 
 function escape(text: string): string {
+  if (!text) return "";
   return text.replace(/[_*[\]()~`>#+\-=|{}.!]/g, "\\$&");
 }
 
@@ -20,12 +21,15 @@ function formatLessons(lessons: Lesson[]): string {
 
   return lessons
     .map((lesson) => {
-      const lines = [
-        `>${escape(lesson.subject)}`,
-        `>${escape(lesson.teacher)}`,
-        `>${escape(lesson.time)}  ${escape(lesson.type)}  ${escape(lesson.room)}`,
-      ];
-      return lines.join("\n");
+      const time = escape(lesson.time);
+      const type = escape(lesson.type);
+      const room = escape(lesson.room);
+      const subject = escape(lesson.subject);
+      const teacher = escape(lesson.teacher);
+
+      return [`>${subject}`, `>${teacher}`, `>${time}  ${type}  ${room}`].join(
+        "\n",
+      );
     })
     .join("\n>\n");
 }
@@ -37,9 +41,14 @@ export function formatDaySchedule(
 ): string {
   const lines: string[] = [];
 
-  lines.push(`📚 *${escape(group)}*`);
+  lines.push(escape(`📚 ${group}`));
   lines.push("");
-  lines.push(`*${formatDate(date)}*`);
+  lines.push(
+    escape(
+      `📅 ${DAY_NAMES_SHORT[date.getDay()]} ~ ${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}`,
+    ),
+  );
+  lines.push("");
   lines.push(formatLessons(lessons));
 
   return lines.join("\n");
@@ -52,7 +61,7 @@ export function formatWeekSchedule(
 ): string {
   const lines: string[] = [];
 
-  lines.push(`📚 *${escape(group)}*`);
+  lines.push(escape(`📚 ${group}`));
   lines.push("");
 
   const order = [1, 2, 3, 4, 5, 6, 0];
@@ -63,8 +72,11 @@ export function formatWeekSchedule(
     date.setDate(weekStart.getDate() + diff);
 
     const lessons = weekData.get(dayOfWeek) ?? [];
+    const dayStr = escape(
+      `📅 ${DAY_NAMES_SHORT[date.getDay()]} ~ ${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}`,
+    );
 
-    lines.push(`*${formatDate(date)}*`);
+    lines.push(dayStr);
     lines.push(formatLessons(lessons));
     lines.push("");
   }
@@ -80,5 +92,6 @@ export function formatError(error: unknown): string {
 }
 
 export function escapeMarkdown(text: string): string {
+  if (!text) return "";
   return text.replace(/[_*[\]()~`>#+\-=|{}.!]/g, "\\$&");
 }

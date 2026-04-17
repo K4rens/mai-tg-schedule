@@ -47,7 +47,8 @@ async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
     const text = formatDaySchedule(state.group, state.currentDate, lessons);
     await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard() });
   } catch (err) {
-    await ctx.reply(formatError(err));
+    console.error("Ошибка в sendDaySchedule:", err);
+    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
   }
 }
 
@@ -83,7 +84,7 @@ async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
     const text = formatWeekSchedule(state.group, monday, weekData);
     await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard() });
   } catch (err) {
-    await ctx.reply(formatError(err));
+    await ctx.reply(formatError(err), { parse_mode: 'MarkdownV2' });
   }
 }
 
@@ -148,7 +149,7 @@ bot.action("prev_day", async (ctx) => {
       ...navKeyboard(),
     });
   } catch (err) {
-    await ctx.reply(formatError(err));
+    await ctx.reply(formatError(err), { parse_mode: 'MarkdownV2' });
   }
 });
 
@@ -170,7 +171,7 @@ bot.action("next_day", async (ctx) => {
       ...navKeyboard(),
     });
   } catch (err) {
-    await ctx.reply(formatError(err));
+    await ctx.reply(formatError(err), { parse_mode: 'MarkdownV2' });
   }
 });
 
@@ -191,7 +192,7 @@ bot.action("today", async (ctx) => {
       ...navKeyboard(),
     });
   } catch (err) {
-    await ctx.reply(formatError(err));
+    await ctx.reply(formatError(err), { parse_mode: 'MarkdownV2' });
   }
 });
 
