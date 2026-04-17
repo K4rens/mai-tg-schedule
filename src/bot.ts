@@ -19,7 +19,6 @@ if (!BOT_TOKEN) {
 
 const bot = new Telegraf(BOT_TOKEN);
 
-// Логируем все входящие сообщения
 bot.use(async (ctx, next) => {
   console.log("Получено обновление:", JSON.stringify(ctx.update, null, 2));
   return next();
@@ -35,6 +34,7 @@ function navKeyboard() {
     [Markup.button.callback("По дням", "week")],
   ]);
 }
+
 async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
   const state = getUser(userId);
   if (!state) {
@@ -45,7 +45,7 @@ async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
   try {
     const lessons = await getSchedule(state.group, state.currentDate);
     const text = formatDaySchedule(state.group, state.currentDate, lessons);
-    await ctx.reply(text, navKeyboard());
+    await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard() });
   } catch (err) {
     await ctx.reply(formatError(err));
   }
@@ -81,7 +81,7 @@ async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
     }
 
     const text = formatWeekSchedule(state.group, monday, weekData);
-    await ctx.reply(text, navKeyboard());
+    await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard() });
   } catch (err) {
     await ctx.reply(formatError(err));
   }
@@ -143,7 +143,10 @@ bot.action("prev_day", async (ctx) => {
   try {
     const lessons = await getSchedule(state.group, newDate);
     const text = formatDaySchedule(state.group, newDate, lessons);
-    await ctx.editMessageText(text, navKeyboard());
+    await ctx.editMessageText(text, {
+      parse_mode: "MarkdownV2",
+      ...navKeyboard(),
+    });
   } catch (err) {
     await ctx.reply(formatError(err));
   }
@@ -162,7 +165,10 @@ bot.action("next_day", async (ctx) => {
   try {
     const lessons = await getSchedule(state.group, newDate);
     const text = formatDaySchedule(state.group, newDate, lessons);
-    await ctx.editMessageText(text, navKeyboard());
+    await ctx.editMessageText(text, {
+      parse_mode: "MarkdownV2",
+      ...navKeyboard(),
+    });
   } catch (err) {
     await ctx.reply(formatError(err));
   }
@@ -180,7 +186,10 @@ bot.action("today", async (ctx) => {
   try {
     const lessons = await getSchedule(state.group, today);
     const text = formatDaySchedule(state.group, today, lessons);
-    await ctx.editMessageText(text, navKeyboard());
+    await ctx.editMessageText(text, {
+      parse_mode: "MarkdownV2",
+      ...navKeyboard(),
+    });
   } catch (err) {
     await ctx.reply(formatError(err));
   }
@@ -197,7 +206,7 @@ bot.action("change_group", async (ctx) => {
   await ctx.reply("Введите новую группу:\nПример: М3О-318Бк-21");
 });
 
-// --- Текстовые сообщения (ввод группы) ---
+// --- Текстовые сообщения ---
 
 const GROUP_REGEX =
   /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;

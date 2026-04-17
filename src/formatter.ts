@@ -1,26 +1,33 @@
 import { Lesson } from "./types";
 
 const DAY_NAMES_SHORT = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
-const MONTH_NAMES = [
-  "января",
-  "февраля",
-  "марта",
-  "апреля",
-  "мая",
-  "июня",
-  "июля",
-  "августа",
-  "сентября",
-  "октября",
-  "ноября",
-  "декабря",
-];
 
 function formatDate(date: Date): string {
   const day = DAY_NAMES_SHORT[date.getDay()];
-  const d = date.getDate();
+  const d = String(date.getDate()).padStart(2, "0");
   const m = String(date.getMonth() + 1).padStart(2, "0");
-  return `${day} ~ ${d}.${m}`;
+  return `${day} ~ ${d}\\.${m}`;
+}
+
+function escape(text: string): string {
+  return text.replace(/[_*[\]()~`>#+\-=|{}.!]/g, "\\$&");
+}
+
+function formatLessons(lessons: Lesson[]): string {
+  if (lessons.length === 0) {
+    return ">Выходной";
+  }
+
+  return lessons
+    .map((lesson) => {
+      const lines = [
+        `>${escape(lesson.subject)}`,
+        `>${escape(lesson.teacher)}`,
+        `>${escape(lesson.time)}  ${escape(lesson.type)}  ${escape(lesson.room)}`,
+      ];
+      return lines.join("\n");
+    })
+    .join("\n>\n");
 }
 
 export function formatDaySchedule(
@@ -30,23 +37,12 @@ export function formatDaySchedule(
 ): string {
   const lines: string[] = [];
 
-  lines.push(`📚 ${group}`);
-  lines.push(`${formatDate(date)}`);
+  lines.push(`📚 *${escape(group)}*`);
   lines.push("");
+  lines.push(`*${formatDate(date)}*`);
+  lines.push(formatLessons(lessons));
 
-  if (lessons.length === 0) {
-    lines.push("Выходной");
-    return lines.join("\n");
-  }
-
-  lessons.forEach((lesson) => {
-    lines.push(lesson.subject);
-    lines.push(`${lesson.teacher}`);
-    lines.push(`${lesson.time}  ${lesson.type}  ${lesson.room}`);
-    lines.push("");
-  });
-
-  return lines.join("\n").trim();
+  return lines.join("\n");
 }
 
 export function formatWeekSchedule(
@@ -56,10 +52,9 @@ export function formatWeekSchedule(
 ): string {
   const lines: string[] = [];
 
-  lines.push(`📚 ${group}`);
+  lines.push(`📚 *${escape(group)}*`);
   lines.push("");
 
-  // Пн=1 ... Вс=0, показываем Пн–Вс
   const order = [1, 2, 3, 4, 5, 6, 0];
 
   for (const dayOfWeek of order) {
@@ -68,21 +63,9 @@ export function formatWeekSchedule(
     date.setDate(weekStart.getDate() + diff);
 
     const lessons = weekData.get(dayOfWeek) ?? [];
-    const dateStr = formatDate(date);
 
-    lines.push(`${dateStr}`);
-
-    if (lessons.length === 0) {
-      lines.push("Выходной");
-    } else {
-      lessons.forEach((lesson) => {
-        lines.push("");
-        lines.push(lesson.subject);
-        lines.push(`${lesson.teacher}`);
-        lines.push(`${lesson.time}  ${lesson.type}  ${lesson.room}`);
-      });
-    }
-
+    lines.push(`*${formatDate(date)}*`);
+    lines.push(formatLessons(lessons));
     lines.push("");
   }
 
@@ -91,11 +74,11 @@ export function formatWeekSchedule(
 
 export function formatError(error: unknown): string {
   if (error instanceof Error && error.message === "GROUP_NOT_FOUND") {
-    return "❌ Группа не найдена. Проверьте правильность ввода.\nПример: М3О-318Бк-21";
+    return "❌ Группа не найдена\\. Проверьте правильность ввода\\.\nПример: М3О\\-318Бк\\-21";
   }
-  return "⚠️ Не удалось загрузить расписание. Попробуйте позже.";
+  return "⚠️ Не удалось загрузить расписание\\. Попробуйте позже\\.";
 }
 
 export function escapeMarkdown(text: string): string {
-  return text;
+  return text.replace(/[_*[\]()~`>#+\-=|{}.!]/g, "\\$&");
 }
