@@ -17,7 +17,7 @@ async function fetchScheduleFromSite(
   date: Date,
 ): Promise<Lesson[]> {
   const encoded = encodeURIComponent(group);
-  const url = `https://mai.ru/education/studies/schedule/index.php?group=${encoded}&week=11`;
+  const url = `https://mai.ru/education/studies/schedule/index.php?group=${encoded}&week=`;
 
   console.log("Запрос:", url);
 
@@ -95,6 +95,14 @@ function parseScheduleHtml(html: string, targetDate: Date): Lesson[] {
     'сентября': 9, 'октября': 10, 'ноября': 11, 'декабря': 12,
   };
 
+  $(".step-item").each((_, item) => {
+    const titleText = $(item)
+      .find(".step-title")
+      .text()
+      .replace(/\u00A0/g, " ")
+      .trim();
+    console.log("Найден день:", titleText);
+  });
   $('.step-item').each((_, item) => {
     const $item = $(item);
     const titleText = $item.find('.step-title').text().replace(/\u00A0/g, ' ').trim();
