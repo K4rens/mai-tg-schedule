@@ -32,10 +32,10 @@ function navKeyboard(mode: "day" | "week" = "day") {
   } else {
     return Markup.inlineKeyboard([
       [
-        Markup.button.callback("◀️ Пред. неделя", "prev_week"),
-        Markup.button.callback("➡️ След. неделя", "next_week"),
+        Markup.button.callback("⬅️", "prev_week"),
+        Markup.button.callback("➡️", "next_week"),
       ],
-      [Markup.button.callback("🏠 Текущая неделя", "current_week")],
+
       [Markup.button.callback("📅 По дням", "today")],
     ]);
   }
