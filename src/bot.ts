@@ -19,11 +19,6 @@ if (!BOT_TOKEN) {
 
 const bot = new Telegraf(BOT_TOKEN);
 
-bot.use(async (ctx, next) => {
-  console.log("Получено обновление:", JSON.stringify(ctx.update, null, 2));
-  return next();
-});
-
 function navKeyboard(mode: "day" | "week" = "day") {
   if (mode === "day") {
     return Markup.inlineKeyboard([
@@ -36,9 +31,24 @@ function navKeyboard(mode: "day" | "week" = "day") {
     ]);
   } else {
     return Markup.inlineKeyboard([
+      [
+        Markup.button.callback("◀️ Пред. неделя", "prev_week"),
+        Markup.button.callback("➡️ След. неделя", "next_week"),
+      ],
+      [Markup.button.callback("🏠 Текущая неделя", "current_week")],
       [Markup.button.callback("📅 По дням", "today")],
     ]);
   }
+}
+
+// Вычисляет понедельник недели для даты
+function getMondayOfWeek(date: Date): Date {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  d.setHours(0, 0, 0, 0);
+  return d;
 }
 
 async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
@@ -58,7 +68,11 @@ async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
   }
 }
 
-async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
+async function sendWeekSchedule(
+  ctx: Context,
+  userId: number,
+  weekStart: Date,
+): Promise<void> {
   const state = getUser(userId);
   if (!state) {
     await ctx.reply("Введите вашу группу. Напишите /start");
@@ -66,15 +80,9 @@ async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
   }
 
   try {
-    const current = state.currentDate;
-    const day = current.getDay();
-    const diff = day === 0 ? -6 : 1 - day;
-    const monday = new Date(current);
-    monday.setDate(monday.getDate() + diff);
-
     const weekData = new Map<number, Lesson[]>();
-    for (let i = 0; i < 6; i++) {
-      const d = new Date(monday);
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(weekStart);
       d.setDate(d.getDate() + i);
       const dayOfWeek = d.getDay();
       try {
@@ -85,7 +93,7 @@ async function sendWeekSchedule(ctx: Context, userId: number): Promise<void> {
       }
     }
 
-    const text = formatWeekSchedule(state.group, monday, weekData);
+    const text = formatWeekSchedule(state.group, weekStart, weekData);
 
     try {
       await ctx.editMessageText(text, {
@@ -110,7 +118,7 @@ bot.start(async (ctx) => {
   await ctx.reply(
     "👋 Привет! Я покажу расписание студента МАИ.\n\n" +
       "Напишите свою группу, чтобы начать.\n" +
-      "Пример: М8О-303БВ-21",
+      "Пример: М3О-318Бк-21",
   );
 });
 
@@ -142,10 +150,11 @@ bot.command("week", async (ctx) => {
     await ctx.reply("Сначала введите группу. Напишите /start");
     return;
   }
-  await sendWeekSchedule(ctx, userId);
+  const monday = getMondayOfWeek(new Date());
+  await sendWeekSchedule(ctx, userId, monday);
 });
 
-// --- Кнопки ---
+// --- Кнопки дневного режима ---
 
 bot.action("prev_day", async (ctx) => {
   await ctx.answerCbQuery();
@@ -215,10 +224,52 @@ bot.action("today", async (ctx) => {
   }
 });
 
+// --- Кнопки недельного режима ---
+
 bot.action("week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
-  await sendWeekSchedule(ctx, userId);
+  const state = getUser(userId);
+  if (!state) return;
+
+  const monday = getMondayOfWeek(state.currentDate);
+  await sendWeekSchedule(ctx, userId, monday);
+});
+
+bot.action("prev_week", async (ctx) => {
+  await ctx.answerCbQuery();
+  const userId = ctx.from!.id;
+  const state = getUser(userId);
+  if (!state) return;
+
+  // Берём текущий понедельник из currentDate и отнимаем 7 дней
+  const monday = getMondayOfWeek(state.currentDate);
+  monday.setDate(monday.getDate() - 7);
+  updateDate(userId, monday);
+  await sendWeekSchedule(ctx, userId, monday);
+});
+
+bot.action("next_week", async (ctx) => {
+  await ctx.answerCbQuery();
+  const userId = ctx.from!.id;
+  const state = getUser(userId);
+  if (!state) return;
+
+  const monday = getMondayOfWeek(state.currentDate);
+  monday.setDate(monday.getDate() + 7);
+  updateDate(userId, monday);
+  await sendWeekSchedule(ctx, userId, monday);
+});
+
+bot.action("current_week", async (ctx) => {
+  await ctx.answerCbQuery();
+  const userId = ctx.from!.id;
+  const state = getUser(userId);
+  if (!state) return;
+
+  const monday = getMondayOfWeek(new Date());
+  updateDate(userId, monday);
+  await sendWeekSchedule(ctx, userId, monday);
 });
 
 bot.action("change_group", async (ctx) => {
