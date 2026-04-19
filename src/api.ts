@@ -1,6 +1,7 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 import { Lesson } from './types';
+import nodeFetch from "node-fetch";
 
 const BASE_URL = 'https://mai.ru/education/studies/schedule/index.php';
 
@@ -10,25 +11,65 @@ export async function getSchedule(group: string, date: Date): Promise<Lesson[]> 
   return fetchScheduleFromSite(group, date);
 }
 
-async function fetchScheduleFromSite(group: string, date: Date): Promise<Lesson[]> {
-  const response = await axios.get(BASE_URL, {
-    params: { group },
+
+async function fetchScheduleFromSite(
+  group: string,
+  date: Date,
+): Promise<Lesson[]> {
+  const encoded = encodeURIComponent(group);
+  const url = `https://mai.ru/education/studies/schedule/index.php?group=${encoded}&week=11`;
+
+  console.log("Запрос:", url);
+
+  const response = await nodeFetch(url, {
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
-      'Accept-Language': 'ru-RU,ru;q=0.9',
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "ru-RU,ru;q=0.9",
+      Referer: "https://mai.ru/education/studies/schedule/groups.php",
+      Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=9SMGHIeClBYgcRdPWuMKVtkJfVwY9GIc; cookie_message=1`,
     },
-    timeout: 10_000,
+    redirect: "manual", // не следуем редиректам автоматически
   });
 
-  if (
-    response.data.includes('Группа не найдена') ||
-    response.data.includes('Ничего не нашлось') ||
-    !response.data.includes('step-item')
-  ) {
-    throw new Error('GROUP_NOT_FOUND');
+  console.log("Status:", response.status);
+  console.log("Location:", response.headers.get("location"));
+
+  // Если редирект — следуем вручную с сохранением cookie
+  if (response.status === 302 || response.status === 301) {
+    const location = response.headers.get("location") || "";
+    const redirectUrl = location.startsWith("http")
+      ? location
+      : `https://mai.ru${location}`;
+
+    console.log("Следуем редиректу:", redirectUrl);
+    
+    const response2 = await nodeFetch(redirectUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "ru-RU,ru;q=0.9",
+        Referer: "https://mai.ru/education/studies/schedule/groups.php",
+        Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=9SMGHIeClBYgcRdPWuMKVtkJfVwY9GIc; cookie_message=1`,
+      },
+    });
+
+    const html = await response2.text();
+    console.log("step-item:", html.includes("step-item"));
+    console.log("Title:", html.match(/<title>(.*?)<\/title>/)?.[1]);
+
+    if (!html.includes("step-item")) throw new Error("GROUP_NOT_FOUND");
+    return parseScheduleHtml(html, date);
   }
 
-  return parseScheduleHtml(response.data, date);
+  const html = await response.text();
+  console.log("step-item:", html.includes("step-item"));
+
+  if (!html.includes("step-item")) throw new Error("GROUP_NOT_FOUND");
+  return parseScheduleHtml(html, date);
 }
 
 function parseScheduleHtml(html: string, targetDate: Date): Lesson[] {
