@@ -2,36 +2,62 @@ import { Lesson } from "./types";
 
 const DAY_NAMES_SHORT = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
-function formatDate(date: Date): string {
-  const day = DAY_NAMES_SHORT[date.getDay()];
-  const d = String(date.getDate()).padStart(2, "0");
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  return `${day} ~ ${d}\\.${m}`;
-}
-
-function escape(text: string): string {
+// Функция экранирования для Telegram MarkdownV2
+export function escapeMarkdown(text: string): string {
   if (!text) return "";
   return text.replace(/[_*[\]()~`>#+\-=|{}.!]/g, "\\$&");
 }
 
-function formatLessons(lessons: Lesson[]): string {
+// Удобный алиас для внутреннего использования
+const escape = escapeMarkdown;
+
+// Функция для формирования единого оранжевого блока (цитаты) на один день
+function formatDayBlock(date: Date, lessons: Lesson[]): string {
+  const day = DAY_NAMES_SHORT[date.getDay()];
+  const d = String(date.getDate()).padStart(2, "0");
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+
+  // Экранируем текст даты, а затем оборачиваем в * для жирного шрифта
+  const dateStr = escape(`${day} ~ ${d}.${m}`);
+
+  const lines: string[] = [];
+  // Первая строка блока — жирная дата
+  lines.push(`>*${dateStr}*`);
+
   if (lessons.length === 0) {
-    return ">Выходной";
+    lines.push(`>Выходной`);
+    return lines.join("\n");
   }
 
-  return lessons
-    .map((lesson) => {
-      const time = escape(lesson.time);
-      const type = escape(lesson.type);
-      const room = escape(lesson.room);
-      const subject = escape(lesson.subject);
-      const teacher = escape(lesson.teacher);
+  lessons.forEach((lesson, index) => {
+    // Убираем переносы строк (\n), заменяя их на пробелы,
+    // и схлопываем множественные пробелы в один на всякий случай
+    const cleanSubject = lesson.subject
+      .replace(/\n/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    lines.push(`>${escape(cleanSubject)}`);
 
-      return [`>${subject}`, `>${teacher}`, `>${time}  ${type}  ${room}`].join(
-        "\n",
-      );
-    })
-    .join("\n>\n");
+    // Преподаватель (только если есть)
+    if (lesson.teacher && lesson.teacher.trim() !== "") {
+      const cleanTeacher = lesson.teacher
+        .replace(/\n/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      lines.push(`>${escape(cleanTeacher)}`);
+    }
+
+    // Время, тип и аудитория на одной строке
+    const timeLine =
+      `${lesson.time}  ${lesson.type || ""}  ${lesson.room || ""}`.trim();
+    lines.push(`>${escape(timeLine)}`);
+
+    // Пустая строка (внутри цитаты) между предметами, если это не последний предмет
+    if (index < lessons.length - 1) {
+      lines.push(`>`);
+    }
+  });
+  return lines.join("\n");
 }
 
 export function formatDaySchedule(
@@ -43,13 +69,7 @@ export function formatDaySchedule(
 
   lines.push(escape(`📚 ${group}`));
   lines.push("");
-  lines.push(
-    escape(
-      `📅 ${DAY_NAMES_SHORT[date.getDay()]} ~ ${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}`,
-    ),
-  );
-  lines.push("");
-  lines.push(formatLessons(lessons));
+  lines.push(formatDayBlock(date, lessons));
 
   return lines.join("\n");
 }
@@ -72,13 +92,11 @@ export function formatWeekSchedule(
     date.setDate(weekStart.getDate() + diff);
 
     const lessons = weekData.get(dayOfWeek) ?? [];
-    const dayStr = escape(
-      `📅 ${DAY_NAMES_SHORT[date.getDay()]} ~ ${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}`,
-    );
 
-    lines.push(dayStr);
-    lines.push(formatLessons(lessons));
-    lines.push("");
+    // Добавляем блок дня
+    lines.push(formatDayBlock(date, lessons));
+    // Пустая строка вне цитаты, чтобы визуально отделить дни друг от друга
+    lines.push('');
   }
 
   return lines.join("\n").trim();
@@ -89,9 +107,4 @@ export function formatError(error: unknown): string {
     return "❌ Группа не найдена\\. Проверьте правильность ввода\\.\nПример: М3О\\-318Бк\\-21";
   }
   return "⚠️ Не удалось загрузить расписание\\. Попробуйте позже\\.";
-}
-
-export function escapeMarkdown(text: string): string {
-  if (!text) return "";
-  return text.replace(/[_*[\]()~`>#+\-=|{}.!]/g, "\\$&");
 }
