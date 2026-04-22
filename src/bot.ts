@@ -8,7 +8,7 @@ import {
   formatWeekSchedule,
   formatError,
 } from "./formatter";
-import { getUser, setUser, updateDate } from "./storage";
+import { getUser, setUser, updateDate, getStats } from "./storage";
 import { Lesson } from "./types";
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
@@ -296,6 +296,14 @@ bot.action("next_week", async (ctx) => {
 
 bot.launch({ dropPendingUpdates: true });
 console.log("🚀 Бот запущен!");
+
+bot.command("stats", async (ctx) => {
+  const adminId = Number(process.env.ADMIN_ID);
+  if (ctx.from.id !== adminId) return;
+
+  const { total } = getStats();
+  await ctx.reply(`📊 Статистика:\n\nУникальных пользователей: ${total}`);
+});
 
 process.once("SIGINT", () => bot.stop("SIGINT"));
 process.once("SIGTERM", () => bot.stop("SIGTERM"));
