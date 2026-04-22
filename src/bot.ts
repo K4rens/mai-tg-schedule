@@ -116,9 +116,9 @@ async function sendWeekSchedule(
 
 bot.start(async (ctx) => {
   await ctx.reply(
-    "👋 Привет! Я покажу расписание студента МАИ.\n\n" +
+    "👋 Привет! Это бот в котором можно смотреть расписание МАИ\n\n" +
       "Напишите свою группу, чтобы начать.\n" +
-      "Пример: М3О-318Бк-21",
+      "Пример: М4О-406Б-22",
   );
 });
 
@@ -274,7 +274,7 @@ bot.action("current_week", async (ctx) => {
 
 bot.action("change_group", async (ctx) => {
   await ctx.answerCbQuery();
-  await ctx.reply("Введите новую группу:\nПример: М3О-318Бк-21");
+  await ctx.reply("Введите новую группу:\nПример: М4О-406Б-22");
 });
 
 // --- Текстовые сообщения ---
