@@ -8,7 +8,7 @@ import {
   formatWeekSchedule,
   formatError,
 } from "./formatter";
-import { getUser, setUser, updateDate} from "./storage";
+import { getUser, setUser, updateDate, getStats } from "./storage";
 import { Lesson } from "./types";
 
 // Конфиг
