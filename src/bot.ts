@@ -10,6 +10,7 @@ import {
 } from "./formatter";
 import { getUser, setUser, updateDate, getStats } from "./storage";
 import { Lesson } from "./types";
+const ADMIN_ID = process.env.ADMIN_ID ? Number(process.env.ADMIN_ID) : null;
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 if (!BOT_TOKEN) {
@@ -296,6 +297,23 @@ bot.action("next_week", async (ctx) => {
 
 bot.launch({ dropPendingUpdates: true });
 console.log("🚀 Бот запущен!");
+
+bot.command("stats", async (ctx) => {
+  const userId = ctx.from.id;
+
+  // Проверка: если это не ты, бот просто проигнорирует команду
+  if (userId !== ADMIN_ID) {
+    return;
+  }
+
+  const stats = getStats();
+
+  await ctx.reply(
+    `📊 *Статистика бота*\n\n` +
+      `👤 Уникальных пользователей: *${stats.total}*`,
+    { parse_mode: "MarkdownV2" },
+  );
+});
 
 bot.command("stats", async (ctx) => {
   const adminId = Number(process.env.ADMIN_ID);
