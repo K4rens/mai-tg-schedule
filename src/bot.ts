@@ -12,13 +12,11 @@ import {
   getUser,
   setUser,
   updateDate,
-  getStats,
   incrementUserStats,
   getStatsList,
 } from "./storage";
 import { Lesson } from "./types";
 
-// Конфиг
 const ADMIN_ID = process.env.ADMIN_ID ? Number(process.env.ADMIN_ID) : null;
 const BOT_TOKEN = process.env.BOT_TOKEN;
 
@@ -28,8 +26,6 @@ if (!BOT_TOKEN) {
 }
 
 const bot = new Telegraf(BOT_TOKEN);
-
-// --- Вспомогательные функции ---
 
 function normalizeGroupName(input: string): string {
   let text = input.trim().toUpperCase();
@@ -88,8 +84,6 @@ function getMondayOfWeek(date: Date): Date {
   return d;
 }
 
-// --- Логика отправки ---
-
 async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
   const state = getUser(userId);
   if (!state) {
@@ -147,60 +141,51 @@ async function sendWeekSchedule(
   }
 }
 
-// --- Регистрация команд ---
+// --- Команды ---
 
 bot.start(async (ctx) => {
-  // Увеличиваем статистику
   incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
   await ctx.reply(
     "👋 Привет! Это бот с расписанием МАИ\n\nНапишите свою группу.\nПример: М8О-114Б-25",
   );
 });
 
-// Статистика для админа (улучшенная)
 bot.command("stats", async (ctx) => {
-  const userId = ctx.from.id;
-  if (userId !== ADMIN_ID) return;
-
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
+  if (ctx.from.id !== ADMIN_ID) return;
 
   const statsList = getStatsList();
-  const totalUsers = statsList.length;
 
-  if (totalUsers === 0) {
+  if (statsList.length === 0) {
     await ctx.reply("📊 Статистика пока пуста.");
     return;
   }
 
-  let message = `📊 *Статистика пользователей*\nВсего уникальных: ${totalUsers}\n\n`;
+  // Используем plain text чтобы не было проблем с экранированием
+  let message = `📊 Статистика\nВсего пользователей: ${statsList.length}\n\n`;
   for (const s of statsList) {
-    const displayName = s.username ? `@${s.username}` : s.firstName;
-    message += `${displayName} — ${s.count}\n`;
+    const name = s.username ? `@${s.username}` : s.firstName;
+    message += `${name} — ${s.count} запросов\n`;
   }
-  await ctx.reply(message, { parse_mode: "MarkdownV2" });
+
+  await ctx.reply(message);
 });
 
 bot.command("today", async (ctx) => {
-  const userId = ctx.from.id;
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-
-  const state = getUser(userId);
+  incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
+  const state = getUser(ctx.from.id);
   if (!state) return ctx.reply("Сначала введите группу.");
-  updateDate(userId, new Date());
-  await sendDaySchedule(ctx, userId);
+  updateDate(ctx.from.id, new Date());
+  await sendDaySchedule(ctx, ctx.from.id);
 });
 
 bot.command("week", async (ctx) => {
-  const userId = ctx.from.id;
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-
-  const state = getUser(userId);
+  incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
+  const state = getUser(ctx.from.id);
   if (!state) return ctx.reply("Сначала введите группу.");
   const monday = getMondayOfWeek(new Date());
-  await sendWeekSchedule(ctx, userId, monday);
+  await sendWeekSchedule(ctx, ctx.from.id, monday);
 });
 
-// Обработка текста (ввод группы)
 bot.on("text", async (ctx) => {
   const userId = ctx.from.id;
   incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
@@ -225,60 +210,68 @@ bot.action("prev_day", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-
   const state = getUser(userId);
   if (!state) return;
   const newDate = new Date(state.currentDate);
   newDate.setDate(newDate.getDate() - 1);
   updateDate(userId, newDate);
-  const lessons = await getSchedule(state.group, newDate);
-  const text = formatDaySchedule(state.group, newDate, lessons);
-  await ctx.editMessageText(text, {
-    parse_mode: "MarkdownV2",
-    ...navKeyboard("day"),
-  });
+  try {
+    const lessons = await getSchedule(state.group, newDate);
+    const text = formatDaySchedule(state.group, newDate, lessons);
+    await ctx.editMessageText(text, {
+      parse_mode: "MarkdownV2",
+      ...navKeyboard("day"),
+    });
+  } catch (err) {
+    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
+  }
 });
 
 bot.action("next_day", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-
   const state = getUser(userId);
   if (!state) return;
   const newDate = new Date(state.currentDate);
   newDate.setDate(newDate.getDate() + 1);
   updateDate(userId, newDate);
-  const lessons = await getSchedule(state.group, newDate);
-  const text = formatDaySchedule(state.group, newDate, lessons);
-  await ctx.editMessageText(text, {
-    parse_mode: "MarkdownV2",
-    ...navKeyboard("day"),
-  });
+  try {
+    const lessons = await getSchedule(state.group, newDate);
+    const text = formatDaySchedule(state.group, newDate, lessons);
+    await ctx.editMessageText(text, {
+      parse_mode: "MarkdownV2",
+      ...navKeyboard("day"),
+    });
+  } catch (err) {
+    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
+  }
 });
 
 bot.action("today", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-
   const state = getUser(userId);
   if (!state) return;
   const today = new Date();
   updateDate(userId, today);
-  const lessons = await getSchedule(state.group, today);
-  const text = formatDaySchedule(state.group, today, lessons);
-  await ctx.editMessageText(text, {
-    parse_mode: "MarkdownV2",
-    ...navKeyboard("day"),
-  });
+  try {
+    const lessons = await getSchedule(state.group, today);
+    const text = formatDaySchedule(state.group, today, lessons);
+    await ctx.editMessageText(text, {
+      parse_mode: "MarkdownV2",
+      ...navKeyboard("day"),
+    });
+  } catch (err) {
+    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
+  }
 });
 
 bot.action("week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-
   const state = getUser(userId);
   if (!state) return;
   await sendWeekSchedule(ctx, userId, getMondayOfWeek(state.currentDate));
@@ -288,7 +281,6 @@ bot.action("prev_week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-
   const state = getUser(userId);
   if (!state) return;
   const monday = getMondayOfWeek(state.currentDate);
@@ -301,7 +293,6 @@ bot.action("next_week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-
   const state = getUser(userId);
   if (!state) return;
   const monday = getMondayOfWeek(state.currentDate);
@@ -310,7 +301,8 @@ bot.action("next_week", async (ctx) => {
   await sendWeekSchedule(ctx, userId, monday);
 });
 
-// Запуск
+// --- Запуск ---
+
 bot.launch({ dropPendingUpdates: true });
 console.log("🚀 Бот запущен!");
 
