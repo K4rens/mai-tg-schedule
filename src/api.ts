@@ -105,13 +105,11 @@ async function fetchWeekData(
   const html = await response.text();
   if (!html.includes("step-item")) throw new Error("GROUP_NOT_FOUND");
 
-  // Парсим всю неделю сразу
   const weekData = parseWholeWeek(html);
 
-  // Сохраняем в кэш на 30 минут
   scheduleCache.set(cacheKey, {
     data: weekData,
-    expiry: now + 30 * 60 * 1000,
+    expiry: now + 3600 * 48,
   });
 
   return weekData;
