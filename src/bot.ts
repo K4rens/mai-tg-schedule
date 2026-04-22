@@ -10,9 +10,11 @@ import {
 } from "./formatter";
 import { getUser, setUser, updateDate, getStats } from "./storage";
 import { Lesson } from "./types";
-const ADMIN_ID = process.env.ADMIN_ID ? Number(process.env.ADMIN_ID) : null;
 
+// Конфиг
+const ADMIN_ID = process.env.ADMIN_ID ? Number(process.env.ADMIN_ID) : null;
 const BOT_TOKEN = process.env.BOT_TOKEN;
+
 if (!BOT_TOKEN) {
   console.error("Не задан BOT_TOKEN в .env файле!");
   process.exit(1);
@@ -20,14 +22,10 @@ if (!BOT_TOKEN) {
 
 const bot = new Telegraf(BOT_TOKEN);
 
-/**
- * Функция для исправления опечаток в названии группы.
- * Переводит в верхний регистр, фиксит латиницу и путаницу 0/О.
- */
+// --- Вспомогательные функции ---
+
 function normalizeGroupName(input: string): string {
   let text = input.trim().toUpperCase();
-
-  // 1. Замена латиницы на кириллицу (самые частые в кодах МАИ)
   const latToCyr: Record<string, string> = {
     M: "М",
     O: "О",
@@ -46,15 +44,10 @@ function normalizeGroupName(input: string): string {
     .split("")
     .map((char) => latToCyr[char] || char)
     .join("");
-
-  // 2. Исправление '0' (ноль) на 'О' (буква) в префиксе группы (например, М80 -> М8О)
-  // Ищем 0 только в первой части до первого дефиса, если он стоит после факультета
   text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
-
   return text;
 }
 
-// Обновленный REGEX: теперь разрешаем 0 в префиксе, чтобы потом его исправить
 const GROUP_REGEX =
   /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
 
@@ -88,13 +81,14 @@ function getMondayOfWeek(date: Date): Date {
   return d;
 }
 
+// --- Логика отправки ---
+
 async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
   const state = getUser(userId);
   if (!state) {
     await ctx.reply("Введите вашу группу. Напишите /start");
     return;
   }
-
   try {
     const lessons = await getSchedule(state.group, state.currentDate);
     const text = formatDaySchedule(state.group, state.currentDate, lessons);
@@ -115,7 +109,6 @@ async function sendWeekSchedule(
     await ctx.reply("Введите вашу группу. Напишите /start");
     return;
   }
-
   try {
     const weekData = new Map<number, Lesson[]>();
     for (let i = 0; i < 7; i++) {
@@ -129,9 +122,7 @@ async function sendWeekSchedule(
         weekData.set(dayOfWeek, []);
       }
     }
-
     const text = formatWeekSchedule(state.group, weekStart, weekData);
-
     try {
       await ctx.editMessageText(text, {
         parse_mode: "MarkdownV2",
@@ -149,30 +140,27 @@ async function sendWeekSchedule(
   }
 }
 
+// --- Регистрация команд (Порядок важен!) ---
+
 bot.start(async (ctx) => {
   await ctx.reply(
-    "👋 Привет! Это бот с расписанием МАИ\n\n" +
-      "Напишите свою группу, чтобы начать.\n" +
-      "Пример: М8О-114БВ-25",
+    "👋 Привет! Это бот с расписанием МАИ\n\nНапишите свою группу.\nПример: М8О-114Б-25",
   );
 });
 
-bot.help(async (ctx) => {
-  await ctx.reply(
-    "Команды бота:\n\n" +
-      "/start — сменить группу\n" +
-      "/today — расписание на сегодня\n" +
-      "/week — расписание на неделю",
-  );
+// Статистика — ставим ВЫШЕ, чем обработку обычного текста
+bot.command("stats", async (ctx) => {
+  const userId = ctx.from.id;
+  if (userId !== ADMIN_ID) return;
+
+  const { total } = getStats();
+  await ctx.reply(`📊 Статистика:\n\nУникальных пользователей: ${total}`);
 });
 
 bot.command("today", async (ctx) => {
   const userId = ctx.from.id;
   const state = getUser(userId);
-  if (!state) {
-    await ctx.reply("Сначала введите группу. Напишите /start");
-    return;
-  }
+  if (!state) return ctx.reply("Сначала введите группу.");
   updateDate(userId, new Date());
   await sendDaySchedule(ctx, userId);
 });
@@ -180,43 +168,31 @@ bot.command("today", async (ctx) => {
 bot.command("week", async (ctx) => {
   const userId = ctx.from.id;
   const state = getUser(userId);
-  if (!state) {
-    await ctx.reply("Сначала введите группу. Напишите /start");
-    return;
-  }
+  if (!state) return ctx.reply("Сначала введите группу.");
   const monday = getMondayOfWeek(new Date());
   await sendWeekSchedule(ctx, userId, monday);
 });
 
-// Обработка текстовых сообщений (ввод группы)
+// Обработка текста (ввод группы) — идет после всех команд
 bot.on("text", async (ctx) => {
   const userId = ctx.from.id;
   const rawText = ctx.message.text.trim();
 
   if (rawText.startsWith("/")) return;
 
-  // Проверка по Regex (допускаем опечатки, которые исправим ниже)
   if (!GROUP_REGEX.test(rawText)) {
-    await ctx.reply(
-      "Не похоже на код группы МАИ.\n\n" +
-        "Пример: М8О-114БВ-25\n\n" +
-        "Попробуйте ещё раз.",
-    );
+    await ctx.reply("Не похоже на код группы МАИ. Попробуйте еще раз.");
     return;
   }
 
-  // Нормализуем: м80 -> М8О
   const normalizedGroup = normalizeGroupName(rawText);
-  const today = new Date();
-  setUser(userId, normalizedGroup, today);
-
-  await ctx.reply(
-    `✅ Группа ${normalizedGroup} сохранена\n\nЗагружаю расписание...`,
-  );
+  setUser(userId, normalizedGroup, new Date());
+  await ctx.reply(`✅ Группа ${normalizedGroup} сохранена. Загружаю...`);
   await sendDaySchedule(ctx, userId);
 });
 
-// --- Коллбэки кнопок ---
+// --- Кнопки ---
+
 bot.action("prev_day", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
@@ -269,8 +245,7 @@ bot.action("week", async (ctx) => {
   const userId = ctx.from!.id;
   const state = getUser(userId);
   if (!state) return;
-  const monday = getMondayOfWeek(state.currentDate);
-  await sendWeekSchedule(ctx, userId, monday);
+  await sendWeekSchedule(ctx, userId, getMondayOfWeek(state.currentDate));
 });
 
 bot.action("prev_week", async (ctx) => {
@@ -295,33 +270,9 @@ bot.action("next_week", async (ctx) => {
   await sendWeekSchedule(ctx, userId, monday);
 });
 
+// Запуск — ВСЕГДА В САМОМ КОНЦЕ
 bot.launch({ dropPendingUpdates: true });
 console.log("🚀 Бот запущен!");
-
-bot.command("stats", async (ctx) => {
-  const userId = ctx.from.id;
-
-  // Проверка: если это не ты, бот просто проигнорирует команду
-  if (userId !== ADMIN_ID) {
-    return;
-  }
-
-  const stats = getStats();
-
-  await ctx.reply(
-    `📊 *Статистика бота*\n\n` +
-      `👤 Уникальных пользователей: *${stats.total}*`,
-    { parse_mode: "MarkdownV2" },
-  );
-});
-
-bot.command("stats", async (ctx) => {
-  const adminId = Number(process.env.ADMIN_ID);
-  if (ctx.from.id !== adminId) return;
-
-  const { total } = getStats();
-  await ctx.reply(`📊 Статистика:\n\nУникальных пользователей: ${total}`);
-});
 
 process.once("SIGINT", () => bot.stop("SIGINT"));
 process.once("SIGTERM", () => bot.stop("SIGTERM"));
