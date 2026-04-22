@@ -19,6 +19,44 @@ if (!BOT_TOKEN) {
 
 const bot = new Telegraf(BOT_TOKEN);
 
+/**
+ * Функция для исправления опечаток в названии группы.
+ * Переводит в верхний регистр, фиксит латиницу и путаницу 0/О.
+ */
+function normalizeGroupName(input: string): string {
+  let text = input.trim().toUpperCase();
+
+  // 1. Замена латиницы на кириллицу (самые частые в кодах МАИ)
+  const latToCyr: Record<string, string> = {
+    M: "М",
+    O: "О",
+    B: "Б",
+    A: "А",
+    C: "С",
+    H: "Н",
+    P: "Р",
+    T: "Т",
+    X: "Х",
+    E: "Е",
+    K: "К",
+    Y: "У",
+  };
+  text = text
+    .split("")
+    .map((char) => latToCyr[char] || char)
+    .join("");
+
+  // 2. Исправление '0' (ноль) на 'О' (буква) в префиксе группы (например, М80 -> М8О)
+  // Ищем 0 только в первой части до первого дефиса, если он стоит после факультета
+  text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
+
+  return text;
+}
+
+// Обновленный REGEX: теперь разрешаем 0 в префиксе, чтобы потом его исправить
+const GROUP_REGEX =
+  /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
+
 function navKeyboard(mode: "day" | "week" = "day") {
   if (mode === "day") {
     return Markup.inlineKeyboard([
@@ -35,13 +73,11 @@ function navKeyboard(mode: "day" | "week" = "day") {
         Markup.button.callback("⬅️", "prev_week"),
         Markup.button.callback("➡️", "next_week"),
       ],
-
       [Markup.button.callback("📅 По дням", "today")],
     ]);
   }
 }
 
-// Вычисляет понедельник недели для даты
 function getMondayOfWeek(date: Date): Date {
   const d = new Date(date);
   const day = d.getDay();
@@ -112,23 +148,20 @@ async function sendWeekSchedule(
   }
 }
 
-// --- Команды ---
-
 bot.start(async (ctx) => {
   await ctx.reply(
-    "👋 Привет! Это бот в котором можно смотреть расписание МАИ\n\n" +
+    "👋 Привет! Это бот с расписанием МАИ\n\n" +
       "Напишите свою группу, чтобы начать.\n" +
-      "Пример: М4О-406Б-22",
+      "Пример: М8О-114БВ-25",
   );
 });
 
 bot.help(async (ctx) => {
   await ctx.reply(
     "Команды бота:\n\n" +
-      "/start — начать / сменить группу\n" +
+      "/start — сменить группу\n" +
       "/today — расписание на сегодня\n" +
-      "/week — расписание на неделю\n" +
-      "/help — справка",
+      "/week — расписание на неделю",
   );
 });
 
@@ -154,29 +187,49 @@ bot.command("week", async (ctx) => {
   await sendWeekSchedule(ctx, userId, monday);
 });
 
-// --- Кнопки дневного режима ---
+// Обработка текстовых сообщений (ввод группы)
+bot.on("text", async (ctx) => {
+  const userId = ctx.from.id;
+  const rawText = ctx.message.text.trim();
 
+  if (rawText.startsWith("/")) return;
+
+  // Проверка по Regex (допускаем опечатки, которые исправим ниже)
+  if (!GROUP_REGEX.test(rawText)) {
+    await ctx.reply(
+      "Не похоже на код группы МАИ.\n\n" +
+        "Пример: М8О-114БВ-25\n\n" +
+        "Попробуйте ещё раз.",
+    );
+    return;
+  }
+
+  // Нормализуем: м80 -> М8О
+  const normalizedGroup = normalizeGroupName(rawText);
+  const today = new Date();
+  setUser(userId, normalizedGroup, today);
+
+  await ctx.reply(
+    `✅ Группа ${normalizedGroup} сохранена\n\nЗагружаю расписание...`,
+  );
+  await sendDaySchedule(ctx, userId);
+});
+
+// --- Коллбэки кнопок ---
 bot.action("prev_day", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   const state = getUser(userId);
   if (!state) return;
-
   const newDate = new Date(state.currentDate);
   newDate.setDate(newDate.getDate() - 1);
   updateDate(userId, newDate);
-
-  try {
-    const lessons = await getSchedule(state.group, newDate);
-    const text = formatDaySchedule(state.group, newDate, lessons);
-    await ctx.editMessageText(text, {
-      parse_mode: "MarkdownV2",
-      ...navKeyboard("day"),
-    });
-  } catch (err) {
-    console.error("Ошибка в prev_day:", err);
-    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
-  }
+  const lessons = await getSchedule(state.group, newDate);
+  const text = formatDaySchedule(state.group, newDate, lessons);
+  await ctx.editMessageText(text, {
+    parse_mode: "MarkdownV2",
+    ...navKeyboard("day"),
+  });
 });
 
 bot.action("next_day", async (ctx) => {
@@ -184,22 +237,15 @@ bot.action("next_day", async (ctx) => {
   const userId = ctx.from!.id;
   const state = getUser(userId);
   if (!state) return;
-
   const newDate = new Date(state.currentDate);
   newDate.setDate(newDate.getDate() + 1);
   updateDate(userId, newDate);
-
-  try {
-    const lessons = await getSchedule(state.group, newDate);
-    const text = formatDaySchedule(state.group, newDate, lessons);
-    await ctx.editMessageText(text, {
-      parse_mode: "MarkdownV2",
-      ...navKeyboard("day"),
-    });
-  } catch (err) {
-    console.error("Ошибка в next_day:", err);
-    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
-  }
+  const lessons = await getSchedule(state.group, newDate);
+  const text = formatDaySchedule(state.group, newDate, lessons);
+  await ctx.editMessageText(text, {
+    parse_mode: "MarkdownV2",
+    ...navKeyboard("day"),
+  });
 });
 
 bot.action("today", async (ctx) => {
@@ -207,31 +253,21 @@ bot.action("today", async (ctx) => {
   const userId = ctx.from!.id;
   const state = getUser(userId);
   if (!state) return;
-
   const today = new Date();
   updateDate(userId, today);
-
-  try {
-    const lessons = await getSchedule(state.group, today);
-    const text = formatDaySchedule(state.group, today, lessons);
-    await ctx.editMessageText(text, {
-      parse_mode: "MarkdownV2",
-      ...navKeyboard("day"),
-    });
-  } catch (err) {
-    console.error("Ошибка в today:", err);
-    await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
-  }
+  const lessons = await getSchedule(state.group, today);
+  const text = formatDaySchedule(state.group, today, lessons);
+  await ctx.editMessageText(text, {
+    parse_mode: "MarkdownV2",
+    ...navKeyboard("day"),
+  });
 });
-
-// --- Кнопки недельного режима ---
 
 bot.action("week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   const state = getUser(userId);
   if (!state) return;
-
   const monday = getMondayOfWeek(state.currentDate);
   await sendWeekSchedule(ctx, userId, monday);
 });
@@ -241,8 +277,6 @@ bot.action("prev_week", async (ctx) => {
   const userId = ctx.from!.id;
   const state = getUser(userId);
   if (!state) return;
-
-  // Берём текущий понедельник из currentDate и отнимаем 7 дней
   const monday = getMondayOfWeek(state.currentDate);
   monday.setDate(monday.getDate() - 7);
   updateDate(userId, monday);
@@ -254,66 +288,14 @@ bot.action("next_week", async (ctx) => {
   const userId = ctx.from!.id;
   const state = getUser(userId);
   if (!state) return;
-
   const monday = getMondayOfWeek(state.currentDate);
   monday.setDate(monday.getDate() + 7);
   updateDate(userId, monday);
   await sendWeekSchedule(ctx, userId, monday);
 });
 
-bot.action("current_week", async (ctx) => {
-  await ctx.answerCbQuery();
-  const userId = ctx.from!.id;
-  const state = getUser(userId);
-  if (!state) return;
-
-  const monday = getMondayOfWeek(new Date());
-  updateDate(userId, monday);
-  await sendWeekSchedule(ctx, userId, monday);
-});
-
-bot.action("change_group", async (ctx) => {
-  await ctx.answerCbQuery();
-  await ctx.reply("Введите новую группу:\nПример: М4О-406Б-22");
-});
-
-// --- Текстовые сообщения ---
-
-const GROUP_REGEX =
-  /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
-
-bot.on("text", async (ctx) => {
-  const userId = ctx.from.id;
-  const text = ctx.message.text.trim();
-
-  if (text.startsWith("/")) return;
-
-  if (!GROUP_REGEX.test(text)) {
-    await ctx.reply(
-      "Не похоже на код группы МАИ.\n\n" +
-        "Пример правильного формата: М3О-318Бк-21\n\n" +
-        "Попробуйте ещё раз или напишите /help",
-    );
-    return;
-  }
-
-  const today = new Date();
-  setUser(userId, text, today);
-
-  await ctx.reply(
-    `✅ Группа ${text} сохранена\n\nЗагружаю расписание на сегодня...`,
-  );
-  await sendDaySchedule(ctx, userId);
-});
-
-// --- Запуск ---
-
 bot.launch({ dropPendingUpdates: true });
-
 console.log("🚀 Бот запущен!");
-console.log(
-  `📋 Режим: ${process.env.USE_MOCK === "true" ? "MOCK (тестовый, моки)" : "REAL (парсинг МАИ)"}`,
-);
 
 process.once("SIGINT", () => bot.stop("SIGINT"));
 process.once("SIGTERM", () => bot.stop("SIGTERM"));
