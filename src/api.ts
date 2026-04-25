@@ -63,7 +63,7 @@ async function fetchWeekData(
 ): Promise<Map<number, Lesson[]>> {
   const cacheKey = `${group}_${weekNum}`;
   const now = Date.now();
-
+  
   const cached = scheduleCache.get(cacheKey);
   if (cached && now < cached.expiry) {
     console.log(`Кэш: ${cacheKey}`);

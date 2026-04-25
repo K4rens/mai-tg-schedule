@@ -83,8 +83,16 @@ export function formatWeekSchedule(
 }
 
 export function formatError(error: unknown): string {
-  if (error instanceof Error && error.message === "GROUP_NOT_FOUND") {
-    return "❌ Группа не найдена\\. Проверьте правильность ввода\\.\nПример: М8О\\-114БВ\\-25";
+  if (error instanceof Error) {
+    if (error.message === "GROUP_NOT_FOUND") {
+      return "❌ Группа не найдена\\. Проверьте правильность ввода\\.\nПример: М8О\\-114БВ\\-25";
+    }
+
+    // Твой новый текст
+    if (error.message === "MAI_SITE_TIMEOUT") {
+      return "⚠️ Не удалось достучаться до сайта МАИ, вероятно он сломался\\. Такое нередко бывает\\( Скоро эта проблема будет исправлена на уровне бота";
+    }
   }
+
   return "⚠️ Не удалось загрузить расписание\\. Попробуйте позже\\.";
 }
