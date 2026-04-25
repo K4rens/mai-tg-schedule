@@ -64,55 +64,57 @@ async function fetchWeekData(
   const cacheKey = `${group}_${weekNum}`;
   const now = Date.now();
 
-  // Если есть в кэше и не устарел — возвращаем
   const cached = scheduleCache.get(cacheKey);
   if (cached && now < cached.expiry) {
-    console.log(`Кэш: ${cacheKey}`);
     return cached.data;
   }
 
-  console.log(`Загрузка с сайта: ${cacheKey}`);
-
   const encoded = encodeURIComponent(group);
   const url = `https://mai.ru/education/studies/schedule/index.php?group=${encoded}&week=${weekNum}`;
-
   const phpSessId = await getSession();
 
-  const doRequest = async (sessId: string) =>
-    nodeFetch(url, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "ru-RU,ru;q=0.9",
-        Referer: "https://mai.ru/education/studies/schedule/groups.php",
-        Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=${sessId}; cookie_message=1`,
-      },
-      redirect: "manual",
+  // ПРЕДОХРАНИТЕЛЬ: если сайт МАИ не ответил за 15 сек — отменяем запрос
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const doRequest = async (sessId: string) =>
+      nodeFetch(url, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+          Referer: "https://mai.ru/education/studies/schedule/groups.php",
+          Cookie: `PHPSESSID=${sessId};`,
+        },
+        signal: controller.signal as any, // Привязываем отмену
+        redirect: "manual",
+      });
+
+    let response = await doRequest(phpSessId);
+
+    if (response.status === 302) {
+      cachedSession = null;
+      const newSess = await getSession();
+      response = await doRequest(newSess);
+    }
+
+    const html = await response.text();
+    const weekData = parseWholeWeek(html);
+
+    scheduleCache.set(cacheKey, {
+      data: weekData,
+      expiry: now + 3600 * 48,
     });
 
-  let response = await doRequest(phpSessId);
-
-  if (response.status === 302) {
-    cachedSession = null;
-    sessionExpiry = 0;
-    const newSess = await getSession();
-    response = await doRequest(newSess);
-    if (response.status === 302) throw new Error("GROUP_NOT_FOUND");
+    return weekData;
+  } catch (err: any) {
+    if (err.name === "AbortError") {
+      throw new Error("Сайт МАИ тормозит, попробуйте позже, скоро данная проблема будет решена в боте");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId); // Обязательно убираем таймер
   }
-
-  const html = await response.text();
-  if (!html.includes("step-item")) throw new Error("GROUP_NOT_FOUND");
-
-  const weekData = parseWholeWeek(html);
-
-  scheduleCache.set(cacheKey, {
-    data: weekData,
-    expiry: now + 3600 * 48,
-  });
-
-  return weekData;
 }
 
 export async function getSchedule(
