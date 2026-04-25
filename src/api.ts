@@ -66,15 +66,20 @@ async function fetchWeekData(
 
   const cached = scheduleCache.get(cacheKey);
   if (cached && now < cached.expiry) {
+    console.log(`Кэш: ${cacheKey}`);
     return cached.data;
   }
 
+  console.log(`Загрузка с сайта: ${cacheKey}`);
+
   const encoded = encodeURIComponent(group);
   const url = `https://mai.ru/education/studies/schedule/index.php?group=${encoded}&week=${weekNum}`;
+
   const phpSessId = await getSession();
 
-  // ПРЕДОХРАНИТЕЛЬ: если сайт МАИ не ответил за 15 сек — отменяем запрос
+  // --- ДОБАВЛЯЕМ ТАЙМЕР ТУТ ---
   const controller = new AbortController();
+  // 15000 мс = 15 секунд. Если за это время МАИ не ответит, запрос прервется.
   const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
@@ -83,10 +88,13 @@ async function fetchWeekData(
         headers: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+          Accept:
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "ru-RU,ru;q=0.9",
           Referer: "https://mai.ru/education/studies/schedule/groups.php",
-          Cookie: `PHPSESSID=${sessId};`,
+          Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=${sessId}; cookie_message=1`,
         },
-        signal: controller.signal as any, // Привязываем отмену
+        signal: controller.signal as any, // Передаем сигнал отмены в fetch
         redirect: "manual",
       });
 
@@ -94,11 +102,15 @@ async function fetchWeekData(
 
     if (response.status === 302) {
       cachedSession = null;
+      sessionExpiry = 0;
       const newSess = await getSession();
       response = await doRequest(newSess);
+      if (response.status === 302) throw new Error("GROUP_NOT_FOUND");
     }
 
     const html = await response.text();
+    if (!html.includes("step-item")) throw new Error("GROUP_NOT_FOUND");
+
     const weekData = parseWholeWeek(html);
 
     scheduleCache.set(cacheKey, {
@@ -108,12 +120,14 @@ async function fetchWeekData(
 
     return weekData;
   } catch (err: any) {
+    // Если запрос был прерван по таймеру, выкидываем понятную ошибку
     if (err.name === "AbortError") {
-      throw new Error("Сайт МАИ тормозит, попробуйте позже, скоро данная проблема будет решена в боте");
+      throw new Error("MAI_SITE_TIMEOUT");
     }
     throw err;
   } finally {
-    clearTimeout(timeoutId); // Обязательно убираем таймер
+    // Обязательно очищаем таймер, чтобы он не висел в памяти
+    clearTimeout(timeoutId);
   }
 }
 
