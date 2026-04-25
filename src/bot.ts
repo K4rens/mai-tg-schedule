@@ -146,7 +146,7 @@ async function sendWeekSchedule(
 bot.start(async (ctx) => {
   incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
   await ctx.reply(
-    "👋 Привет! Это бот с расписанием МАИ\n\nНапишите свою группу.\nПример: М8О-114Б-25",
+    "👋 Привет! Это бот с расписанием МАИ\n\nВведите свою группу\nПример: М8О-103БВ-25",
   );
 });
 

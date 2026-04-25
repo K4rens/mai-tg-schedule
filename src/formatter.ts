@@ -85,7 +85,7 @@ export function formatWeekSchedule(
 export function formatError(error: unknown): string {
   if (error instanceof Error) {
     if (error.message === "GROUP_NOT_FOUND") {
-      return "❌ Группа не найдена\\. Проверьте правильность ввода\\.\nПример: М8О\\-114БВ\\-25";
+      return "❌ Группа не найдена\\. Проверьте правильность ввода\\.\nПример: М8О\\-103БВ\\-25";
     }
 
     // Твой новый текст
