@@ -14,8 +14,10 @@ import {
   updateDate,
   incrementUserStats,
   getStatsList,
+  updateLastStatsCounts,
 } from "./storage";
 import { Lesson } from "./types";
+
 
 const ADMIN_ID = process.env.ADMIN_ID ? Number(process.env.ADMIN_ID) : null;
 const BOT_TOKEN = process.env.BOT_TOKEN;
@@ -153,25 +155,30 @@ bot.start(async (ctx) => {
 bot.command("stats", async (ctx) => {
   if (ctx.from.id !== ADMIN_ID) return;
 
-  const statsList = getStatsList();
+  const statsList = await getStatsList();
 
   if (statsList.length === 0) {
     await ctx.reply("📊 Статистика пока пуста.");
     return;
   }
 
-  // Используем plain text чтобы не было проблем с экранированием
   let message = `📊 Статистика\nВсего пользователей: ${statsList.length}\n\n`;
-  for (const s of statsList) {
+
+  statsList.forEach((s, i) => {
     const name = s.username ? `@${s.username}` : s.firstName;
-    message += `${name} — ${s.count} запросов\n`;
-  }
+    const diff = s.count - s.lastCount;
+    const badge = s.lastCount === 0 ? " (new)" : diff > 0 ? ` (+${diff})` : "";
+    message += `${i + 1}. ${name} — ${s.count} запросов${badge}\n`;
+  });
 
   await ctx.reply(message);
+
+  // Сохраняем текущие счётчики как baseline для следующего /stats
+  await updateLastStatsCounts();
 });
 
 bot.command("today", async (ctx) => {
-  incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
   const state = getUser(ctx.from.id);
   if (!state) return ctx.reply("Сначала введите группу.");
   updateDate(ctx.from.id, new Date());
@@ -179,7 +186,7 @@ bot.command("today", async (ctx) => {
 });
 
 bot.command("week", async (ctx) => {
-  incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
   const state = getUser(ctx.from.id);
   if (!state) return ctx.reply("Сначала введите группу.");
   const monday = getMondayOfWeek(new Date());
@@ -188,7 +195,7 @@ bot.command("week", async (ctx) => {
 
 bot.on("text", async (ctx) => {
   const userId = ctx.from.id;
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
 
   const rawText = ctx.message.text.trim();
   if (rawText.startsWith("/")) return;
@@ -209,7 +216,7 @@ bot.on("text", async (ctx) => {
 bot.action("prev_day", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
   const state = getUser(userId);
   if (!state) return;
   const newDate = new Date(state.currentDate);
@@ -230,7 +237,7 @@ bot.action("prev_day", async (ctx) => {
 bot.action("next_day", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
   const state = getUser(userId);
   if (!state) return;
   const newDate = new Date(state.currentDate);
@@ -251,7 +258,7 @@ bot.action("next_day", async (ctx) => {
 bot.action("today", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
   const state = getUser(userId);
   if (!state) return;
   const today = new Date();
@@ -271,7 +278,7 @@ bot.action("today", async (ctx) => {
 bot.action("week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
   const state = getUser(userId);
   if (!state) return;
   await sendWeekSchedule(ctx, userId, getMondayOfWeek(state.currentDate));
@@ -280,7 +287,7 @@ bot.action("week", async (ctx) => {
 bot.action("prev_week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
   const state = getUser(userId);
   if (!state) return;
   const monday = getMondayOfWeek(state.currentDate);
@@ -292,7 +299,7 @@ bot.action("prev_week", async (ctx) => {
 bot.action("next_week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
-  incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
   const state = getUser(userId);
   if (!state) return;
   const monday = getMondayOfWeek(state.currentDate);
