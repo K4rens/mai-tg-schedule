@@ -93,7 +93,7 @@ async function fetchWeekData(
           Referer: "https://mai.ru/education/studies/schedule/groups.php",
           Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=${sessId}; cookie_message=1`,
         },
-        signal: controller.signal as any, // Передаем сигнал отмены в fetch
+        signal: controller.signal as any, 
         redirect: "manual",
       });
 
