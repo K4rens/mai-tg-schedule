@@ -89,7 +89,6 @@ export async function getStatsList(): Promise<
   }));
 }
 
-// Обновляем last_stats_count после вывода /stats
 export async function updateLastStatsCounts(): Promise<void> {
   try {
     const { data } = await supabase
