@@ -26,7 +26,6 @@ export function deleteUser(userId: number): void {
   store.delete(userId);
 }
 
-// Увеличиваем счётчик запросов в Supabase
 export async function incrementUserStats(
   userId: number,
   username?: string,
@@ -63,7 +62,6 @@ export async function incrementUserStats(
   }
 }
 
-// Получаем список для /stats
 export async function getStatsList(): Promise<
   {
     userId: number;
