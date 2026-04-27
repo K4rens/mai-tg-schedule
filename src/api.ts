@@ -78,7 +78,7 @@ async function fetchWeekData(
 
   
   const controller = new AbortController();
-  // 15000 мс = 15 секунд. Если за это время МАИ не ответит, запрос прервется.
+  
   const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
