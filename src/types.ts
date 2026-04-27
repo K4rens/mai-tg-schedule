@@ -1,4 +1,3 @@
-/** Одна пара в расписании */
 export interface Lesson {
   subject: string; // Название предмета
   teacher: string; // Преподаватель
@@ -7,7 +6,6 @@ export interface Lesson {
   room: string; // Аудитория
 }
 
-/** Состояние одного пользователя в памяти */
 export interface UserState {
   group: string; // Код группы, напр. "М3О-318Бк-21"
   currentDate: Date; // Текущая дата навигации
