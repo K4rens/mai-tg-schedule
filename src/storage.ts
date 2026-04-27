@@ -6,7 +6,6 @@ const supabase = createClient(
   process.env.SUPABASE_KEY!,
 );
 
-// In-memory стейт пользователей (группа + текущая дата)
 const store = new Map<number, UserState>();
 
 export function getUser(userId: number): UserState | undefined {
