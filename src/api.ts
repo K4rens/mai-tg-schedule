@@ -56,7 +56,6 @@ function getWeekNumber(date: Date): number {
   return ANCHOR_WEEK + diffWeeks;
 }
 
-// Загружает всю неделю за один запрос и кладёт в кэш
 async function fetchWeekData(
   group: string,
   weekNum: number,
