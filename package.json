@@ -9,6 +9,7 @@
     "dev": "ts-node src/bot.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.105.0",
     "@types/node-fetch": "^2.6.13",
     "axios": "^1.7.2",
     "cheerio": "^1.0.0-rc.12",

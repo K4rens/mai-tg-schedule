@@ -1,87 +1,96 @@
+import { supabase } from "./supabase";
 import { UserState } from "./types";
 
-const store = new Map<number, UserState>();
-const uniqueUsers = new Set<number>();
+export async function getUser(userId: number): Promise<UserState | undefined> {
+  const { data, error } = await supabase
+    .from("users")
+    .select('"group", "current_date"')
+    .eq("user_id", userId)
+    .single();
 
-// Новая статистика: userId -> { username, firstName, count }
-interface UserStats {
-  username: string;
-  firstName: string;
-  count: number;
-}
-const userStats = new Map<number, UserStats>();
+  if (error || !data || !data.group) return undefined;
 
-export function getUser(userId: number): UserState | undefined {
-  return store.get(userId);
-}
-
-export function setUser(userId: number, group: string, date: Date): void {
-  store.set(userId, { group, currentDate: new Date(date) });
-  uniqueUsers.add(userId);
+  return {
+    group: data.group,
+    currentDate: new Date(data.current_date),
+  };
 }
 
-export function updateDate(userId: number, date: Date): void {
-  const state = store.get(userId);
-  if (state) {
-    state.currentDate = new Date(date);
-  }
+export async function setUser(
+  userId: number,
+  group: string,
+  date: Date,
+): Promise<void> {
+  await supabase.from("users").upsert(
+    {
+      user_id: userId,
+      group: group,
+      current_date: date.toISOString(),
+      last_active: new Date().toISOString(),
+    },
+    { onConflict: "user_id" },
+  );
 }
 
-export function deleteUser(userId: number): void {
-  store.delete(userId);
+export async function updateDate(userId: number, date: Date): Promise<void> {
+  await supabase
+    .from("users")
+    .update({
+      current_date: date.toISOString(),
+      last_active: new Date().toISOString(),
+    })
+    .eq("user_id", userId);
 }
 
-export function getStats(): { total: number } {
-  return { total: uniqueUsers.size };
-}
-
-// --- Новая статистика взаимодействий ---
-
-/**
- * Увеличивает счётчик действий пользователя.
- * @param userId - Telegram ID
- * @param username - @username или undefined
- * @param firstName - имя пользователя
- */
-export function incrementUserStats(
+export async function incrementUserStats(
   userId: number,
   username?: string,
   firstName?: string,
-): void {
-  const existing = userStats.get(userId);
-  const safeUsername = username && username.trim() !== "" ? username : "";
-  const safeFirstName =
-    firstName && firstName.trim() !== "" ? firstName : "Пользователь";
+): Promise<void> {
+  const safeUsername = username?.trim() || "";
+  const safeFirstName = firstName?.trim() || "Пользователь";
 
-  if (existing) {
-    existing.count += 1;
-    // Обновляем username/имя на случай, если они изменились
-    if (safeUsername) existing.username = safeUsername;
-    if (safeFirstName) existing.firstName = safeFirstName;
-  } else {
-    userStats.set(userId, {
+  const { data: existing } = await supabase
+    .from("users")
+    .select("total_requests")
+    .eq("user_id", userId)
+    .single();
+
+  const newCount = (existing?.total_requests || 0) + 1;
+
+  await supabase.from("users").upsert(
+    {
+      user_id: userId,
       username: safeUsername,
-      firstName: safeFirstName,
-      count: 1,
-    });
-  }
+      first_name: safeFirstName,
+      total_requests: newCount,
+      last_active: new Date().toISOString(),
+    },
+    { onConflict: "user_id" },
+  );
 }
 
-/**
- * Возвращает массив записей статистики, отсортированный по убыванию count.
- */
-export function getStatsList(): Array<{
-  userId: number;
-  username: string;
-  firstName: string;
-  count: number;
-}> {
-  const list = Array.from(userStats.entries()).map(([userId, stats]) => ({
-    userId,
-    username: stats.username,
-    firstName: stats.firstName,
-    count: stats.count,
-  }));
-  list.sort((a, b) => b.count - a.count);
-  return list;
+export async function getStatsList() {
+  const { data: users, error } = await supabase
+    .from("users")
+    .select("username, first_name, total_requests, prev_requests, is_new")
+    .gt("total_requests", 0)
+    .order("total_requests", { ascending: false });
+
+  if (error || !users) return [];
+
+  const result = users.map((u) => {
+    const delta = u.total_requests - u.prev_requests;
+    const label = u.is_new ? "(new)" : `(+${delta})`;
+    return {
+      name: u.username ? `@${u.username}` : u.first_name || "Unknown",
+      total: u.total_requests,
+      deltaLabel: label,
+    };
+  });
+
+  // Сбрасываем дельту в базе после вызова /stats
+  await supabase.rpc("reset_stats_delta");
+
+  return result;
 }
