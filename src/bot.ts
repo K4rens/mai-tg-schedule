@@ -2,7 +2,7 @@ import * as dotenv from "dotenv";
 dotenv.config();
 
 import { Telegraf, Markup, Context } from "telegraf";
-import { getSchedule } from "./api";
+import { getSchedule, getWeekNumber, prefetchWeeksForGroup } from "./api";
 import {
   formatDaySchedule,
   formatWeekSchedule,
@@ -17,7 +17,6 @@ import {
   updateLastStatsCounts,
 } from "./storage";
 import { Lesson } from "./types";
-
 
 const ADMIN_ID = process.env.ADMIN_ID ? Number(process.env.ADMIN_ID) : null;
 const BOT_TOKEN = process.env.BOT_TOKEN;
@@ -146,7 +145,7 @@ async function sendWeekSchedule(
 // --- Команды ---
 
 bot.start(async (ctx) => {
-  incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
+  await incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
   await ctx.reply(
     "👋 Привет! Это бот с расписанием МАИ\n\nВведите свою группу\nПример: М8О-103БВ-25",
   );
@@ -163,7 +162,6 @@ bot.command("stats", async (ctx) => {
   }
 
   let message = `📊 Статистика\nВсего пользователей: ${statsList.length}\n\n`;
-
   statsList.forEach((s, i) => {
     const name = s.username ? `@${s.username}` : s.firstName;
     const diff = s.count - s.lastCount;
@@ -172,8 +170,6 @@ bot.command("stats", async (ctx) => {
   });
 
   await ctx.reply(message);
-
-  // Сохраняем текущие счётчики как baseline для следующего /stats
   await updateLastStatsCounts();
 });
 
@@ -207,7 +203,14 @@ bot.on("text", async (ctx) => {
 
   const normalizedGroup = normalizeGroupName(rawText);
   setUser(userId, normalizedGroup, new Date());
-  await ctx.reply(`✅ Группа ${normalizedGroup} сохранена. Загружаю...`);
+  await ctx.reply(
+    `✅ Группа ${normalizedGroup} сохранена. Загружаю расписание...`,
+  );
+
+  // Предзагрузка текущей + 3 следующих недель в фоне
+  const currentWeek = getWeekNumber(new Date());
+  prefetchWeeksForGroup(normalizedGroup, currentWeek, 3).catch(() => {});
+
   await sendDaySchedule(ctx, userId);
 });
 

@@ -8,7 +8,6 @@ const supabase = createClient(
   process.env.SUPABASE_KEY!,
 );
 
-// Кэш сессии МАИ — в памяти, обновляется раз в час
 let cachedSession: string | null = null;
 let sessionExpiry: number = 0;
 
@@ -52,14 +51,12 @@ function getWeekNumber(date: Date): number {
   return ANCHOR_WEEK + diffWeeks;
 }
 
-// Парсит всю неделю с сайта МАИ
 async function fetchFromMAI(
   group: string,
   weekNum: number,
 ): Promise<Map<number, Lesson[]>> {
   const encoded = encodeURIComponent(group);
   const url = `https://mai.ru/education/studies/schedule/index.php?group=${encoded}&week=${weekNum}`;
-
   const phpSessId = await getSession();
 
   const controller = new AbortController();
@@ -82,7 +79,6 @@ async function fetchFromMAI(
       });
 
     let response = await doRequest(phpSessId);
-
     if (response.status === 302) {
       cachedSession = null;
       sessionExpiry = 0;
@@ -93,7 +89,6 @@ async function fetchFromMAI(
 
     const html = await response.text();
     if (!html.includes("step-item")) throw new Error("GROUP_NOT_FOUND");
-
     return parseWholeWeek(html);
   } catch (err: any) {
     if (err.name === "AbortError") throw new Error("MAI_SITE_TIMEOUT");
@@ -103,7 +98,6 @@ async function fetchFromMAI(
   }
 }
 
-// Проверяет совпадают ли два расписания
 function lessonsEqual(
   a: Map<number, Lesson[]>,
   b: Map<number, Lesson[]>,
@@ -117,33 +111,26 @@ function lessonsEqual(
   return true;
 }
 
-// Конвертация Map -> plain object для JSON
 function mapToObject(map: Map<number, Lesson[]>): Record<string, Lesson[]> {
   const obj: Record<string, Lesson[]> = {};
-  for (const [day, lessons] of map) {
-    obj[String(day)] = lessons;
-  }
+  for (const [day, lessons] of map) obj[String(day)] = lessons;
   return obj;
 }
 
 function objectToMap(obj: Record<string, Lesson[]>): Map<number, Lesson[]> {
   const map = new Map<number, Lesson[]>();
-  for (const [day, lessons] of Object.entries(obj)) {
+  for (const [day, lessons] of Object.entries(obj))
     map.set(Number(day), lessons);
-  }
   return map;
 }
 
 const TTL_HOURS = 6;
 
-// Умный кэш: сначала смотрит в Supabase, при устаревании идёт на МАИ
-async function getWeekData(
+// Читает из БД — если нет возвращает null
+async function readFromDB(
   group: string,
   weekNum: number,
-): Promise<Map<number, Lesson[]>> {
-  const now = new Date();
-
-  // Ищем в БД
+): Promise<{ data: Map<number, Lesson[]>; ageHours: number } | null> {
   const { data: row } = await supabase
     .from("schedules")
     .select("data, updated_at")
@@ -151,71 +138,126 @@ async function getWeekData(
     .eq("week_number", weekNum)
     .single();
 
-  if (row) {
-    const updatedAt = new Date(row.updated_at);
-    const ageHours = (now.getTime() - updatedAt.getTime()) / (1000 * 60 * 60);
+  if (!row) return null;
 
-    if (ageHours < TTL_HOURS) {
-      // Свежие данные — отдаём из БД
-      console.log(`БД (свежий): ${group} неделя ${weekNum}`);
-      return objectToMap(row.data);
-    }
+  const ageHours =
+    (Date.now() - new Date(row.updated_at).getTime()) / (1000 * 60 * 60);
+  return { data: objectToMap(row.data), ageHours };
+}
 
-    // Данные устарели — идём на МАИ
-    console.log(
-      `БД (устарел ${ageHours.toFixed(1)}ч): ${group} неделя ${weekNum} — обновляем`,
-    );
-  } else {
-    console.log(`БД (нет): ${group} неделя ${weekNum} — загружаем`);
-  }
+// Сохраняет или обновляет запись в БД
+async function saveToDB(
+  group: string,
+  weekNum: number,
+  fresh: Map<number, Lesson[]>,
+  existing?: Map<number, Lesson[]>,
+): Promise<void> {
+  const now = new Date().toISOString();
 
-  // Парсим с сайта
-  const fresh = await fetchFromMAI(group, weekNum);
-
-  if (row) {
-    const existing = objectToMap(row.data);
+  if (existing) {
     if (lessonsEqual(fresh, existing)) {
       // Данные не изменились — просто продлеваем TTL
       await supabase
         .from("schedules")
-        .update({ updated_at: now.toISOString() })
+        .update({ updated_at: now })
         .eq("group_name", group)
         .eq("week_number", weekNum);
-      console.log(`БД: данные не изменились, TTL продлён`);
+      console.log(`БД: TTL продлён — ${group} неделя ${weekNum}`);
     } else {
       // Данные изменились — перезаписываем
       await supabase
         .from("schedules")
-        .update({ data: mapToObject(fresh), updated_at: now.toISOString() })
+        .update({ data: mapToObject(fresh), updated_at: now })
         .eq("group_name", group)
         .eq("week_number", weekNum);
-      console.log(`БД: данные обновлены`);
+      console.log(`БД: данные обновлены — ${group} неделя ${weekNum}`);
     }
   } else {
-    // Новая запись
     await supabase.from("schedules").insert({
       group_name: group,
       week_number: weekNum,
       data: mapToObject(fresh),
-      updated_at: now.toISOString(),
+      updated_at: now,
     });
-    console.log(`БД: новая запись сохранена`);
+    console.log(`БД: новая запись — ${group} неделя ${weekNum}`);
+  }
+}
+
+// Фоновое обновление — не блокирует ответ пользователю
+async function refreshInBackground(
+  group: string,
+  weekNum: number,
+  existing: Map<number, Lesson[]>,
+): Promise<void> {
+  try {
+    const fresh = await fetchFromMAI(group, weekNum);
+    await saveToDB(group, weekNum, fresh, existing);
+  } catch (err: any) {
+    console.log(
+      `Фоновое обновление не удалось — ${group} неделя ${weekNum}: ${err.message}`,
+    );
+  }
+}
+
+// Основная функция получения недели
+async function getWeekData(
+  group: string,
+  weekNum: number,
+): Promise<Map<number, Lesson[]>> {
+  const cached = await readFromDB(group, weekNum);
+
+  if (cached) {
+    console.log(
+      `БД (${cached.ageHours.toFixed(1)}ч): ${group} неделя ${weekNum}`,
+    );
+
+    if (cached.ageHours >= TTL_HOURS) {
+      // Данные устарели — отдаём что есть и обновляем фоново
+      console.log(`Фоновое обновление запущено — ${group} неделя ${weekNum}`);
+      refreshInBackground(group, weekNum, cached.data);
+    }
+
+    // В любом случае отдаём из БД мгновенно
+    return cached.data;
   }
 
+  // В БД нет — идём на МАИ и ждём
+  console.log(`Загрузка с МАИ: ${group} неделя ${weekNum}`);
+  const fresh = await fetchFromMAI(group, weekNum);
+  await saveToDB(group, weekNum, fresh);
   return fresh;
 }
 
-// Фоновая предзагрузка следующих N недель
-function prefetchWeeks(group: string, currentWeek: number, count = 3): void {
-  for (let i = 1; i <= count; i++) {
-    const weekNum = currentWeek + i;
-    getWeekData(group, weekNum).catch((err) => {
-      console.log(`Prefetch неделя ${weekNum}: ${err.message}`);
-    });
-  }
+// Предзагрузка нескольких недель сразу — для вызова после ввода группы
+export async function prefetchWeeksForGroup(
+  group: string,
+  currentWeek: number,
+  count = 3,
+): Promise<void> {
+  const weeks = [
+    currentWeek,
+    currentWeek + 1,
+    currentWeek + 2,
+    currentWeek + 3,
+  ].slice(0, count + 1);
+
+  await Promise.allSettled(
+    weeks.map(async (weekNum) => {
+      const cached = await readFromDB(group, weekNum);
+      if (!cached) {
+        // Нет в БД — загружаем и сохраняем
+        const fresh = await fetchFromMAI(group, weekNum);
+        await saveToDB(group, weekNum, fresh);
+      } else if (cached.ageHours >= TTL_HOURS) {
+        // Есть но устарело — обновляем
+        const fresh = await fetchFromMAI(group, weekNum);
+        await saveToDB(group, weekNum, fresh, cached.data);
+      }
+      // Если свежее — ничего не делаем
+    }),
+  );
 }
 
-// Публичная функция — вызывается из bot.ts
 export async function getSchedule(
   group: string,
   date: Date,
@@ -224,12 +266,10 @@ export async function getSchedule(
 
   const weekNum = getWeekNumber(date);
   const weekData = await getWeekData(group, weekNum);
-
-  // Фоновая загрузка следующих 3 недель (не блокирует ответ)
-  prefetchWeeks(group, weekNum);
-
   return weekData.get(date.getDay()) ?? [];
 }
+
+export { getWeekNumber };
 
 function parseWholeWeek(html: string): Map<number, Lesson[]> {
   const $ = cheerio.load(html);
@@ -291,9 +331,7 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
       let room = "";
       $lesson.find(".list-inline-item").each((_, li) => {
         const $li = $(li);
-        if ($li.find(".fa-map-marker-alt").length > 0) {
-          room = $li.text().trim();
-        }
+        if ($li.find(".fa-map-marker-alt").length > 0) room = $li.text().trim();
       });
 
       const typeShort: Record<string, string> = {
