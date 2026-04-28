@@ -1,63 +1,40 @@
 import * as cheerio from "cheerio";
 import nodeFetch from "node-fetch";
+import { createClient } from "@supabase/supabase-js";
 import { Lesson } from "./types";
 
-// Кэш сессии
+const supabase = createClient(
+  process.env.SUPABASE_URL!,
+  process.env.SUPABASE_KEY!,
+);
+
+// Кэш сессии МАИ — в памяти, обновляется раз в час
 let cachedSession: string | null = null;
 let sessionExpiry: number = 0;
-
-// Кэш расписания: ключ = "группа_номерНедели"
-// Хранит данные на 48 часов
-interface WeekCache {
-  data: Map<number, Lesson[]>; // dayOfWeek -> lessons
-  expiry: number;
-}
-const scheduleCache = new Map<string, WeekCache>();
-
-// --- НОВОЕ: Универсальная функция для ограничения времени любого запроса ---
-function getTimeoutSignal(ms: number) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), ms);
-  return { signal: controller.signal, timeoutId };
-}
 
 async function getSession(): Promise<string> {
   const now = Date.now();
   if (cachedSession && now < sessionExpiry) return cachedSession;
 
-  // Ограничиваем запрос сессии до 15 секунд
-  const { signal, timeoutId } = getTimeoutSignal(15000);
-
-  try {
-    const response = await nodeFetch(
-      "https://mai.ru/education/studies/schedule/groups.php",
-      {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
-          Accept:
-            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language": "ru-RU,ru;q=0.9",
-        },
-        redirect: "follow",
-        signal: signal as any,
+  const response = await nodeFetch(
+    "https://mai.ru/education/studies/schedule/groups.php",
+    {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "ru-RU,ru;q=0.9",
       },
-    );
+      redirect: "follow",
+    },
+  );
 
-    const setCookie = response.headers.get("set-cookie") || "";
-    const phpSessMatch = setCookie.match(/PHPSESSID=([^;]+)/);
-    cachedSession = phpSessMatch ? phpSessMatch[1] : "";
-    sessionExpiry = now + 60 * 60 * 1000; // Сессия живет 1 час
-
-    return cachedSession;
-  } catch (err: any) {
-    if (err.name === "AbortError") {
-      throw new Error("MAI_SITE_TIMEOUT");
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  const setCookie = response.headers.get("set-cookie") || "";
+  const match = setCookie.match(/PHPSESSID=([^;]+)/);
+  cachedSession = match ? match[1] : "";
+  sessionExpiry = now + 60 * 60 * 1000;
+  return cachedSession;
 }
 
 function getWeekNumber(date: Date): number {
@@ -72,35 +49,24 @@ function getWeekNumber(date: Date): number {
 
   const diffMs = d.getTime() - ANCHOR_DATE.getTime();
   const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
-
   return ANCHOR_WEEK + diffWeeks;
 }
 
-async function fetchWeekData(
+// Парсит всю неделю с сайта МАИ
+async function fetchFromMAI(
   group: string,
   weekNum: number,
 ): Promise<Map<number, Lesson[]>> {
-  const cacheKey = `${group}_${weekNum}`;
-  const now = Date.now();
-
-  const cached = scheduleCache.get(cacheKey);
-  if (cached && now < cached.expiry) {
-    console.log(`Кэш: ${cacheKey}`);
-    return cached.data;
-  }
-
-  console.log(`Загрузка с сайта: ${cacheKey}`);
-
   const encoded = encodeURIComponent(group);
   const url = `https://mai.ru/education/studies/schedule/index.php?group=${encoded}&week=${weekNum}`;
 
   const phpSessId = await getSession();
 
-  // Ограничиваем запрос расписания до 15 секунд
-  const { signal, timeoutId } = getTimeoutSignal(15000);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const doRequest = async (sessId: string) =>
+    const doRequest = (sessId: string) =>
       nodeFetch(url, {
         headers: {
           "User-Agent":
@@ -111,7 +77,7 @@ async function fetchWeekData(
           Referer: "https://mai.ru/education/studies/schedule/groups.php",
           Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=${sessId}; cookie_message=1`,
         },
-        signal: signal as any,
+        signal: controller.signal as any,
         redirect: "manual",
       });
 
@@ -128,24 +94,128 @@ async function fetchWeekData(
     const html = await response.text();
     if (!html.includes("step-item")) throw new Error("GROUP_NOT_FOUND");
 
-    const weekData = parseWholeWeek(html);
-
-    scheduleCache.set(cacheKey, {
-      data: weekData,
-      expiry: now + 3600 * 48,
-    });
-
-    return weekData;
+    return parseWholeWeek(html);
   } catch (err: any) {
-    if (err.name === "AbortError") {
-      throw new Error("MAI_SITE_TIMEOUT");
-    }
+    if (err.name === "AbortError") throw new Error("MAI_SITE_TIMEOUT");
     throw err;
   } finally {
     clearTimeout(timeoutId);
   }
 }
 
+// Проверяет совпадают ли два расписания
+function lessonsEqual(
+  a: Map<number, Lesson[]>,
+  b: Map<number, Lesson[]>,
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [day, lessons] of a) {
+    const other = b.get(day);
+    if (!other) return false;
+    if (JSON.stringify(lessons) !== JSON.stringify(other)) return false;
+  }
+  return true;
+}
+
+// Конвертация Map -> plain object для JSON
+function mapToObject(map: Map<number, Lesson[]>): Record<string, Lesson[]> {
+  const obj: Record<string, Lesson[]> = {};
+  for (const [day, lessons] of map) {
+    obj[String(day)] = lessons;
+  }
+  return obj;
+}
+
+function objectToMap(obj: Record<string, Lesson[]>): Map<number, Lesson[]> {
+  const map = new Map<number, Lesson[]>();
+  for (const [day, lessons] of Object.entries(obj)) {
+    map.set(Number(day), lessons);
+  }
+  return map;
+}
+
+const TTL_HOURS = 6;
+
+// Умный кэш: сначала смотрит в Supabase, при устаревании идёт на МАИ
+async function getWeekData(
+  group: string,
+  weekNum: number,
+): Promise<Map<number, Lesson[]>> {
+  const now = new Date();
+
+  // Ищем в БД
+  const { data: row } = await supabase
+    .from("schedules")
+    .select("data, updated_at")
+    .eq("group_name", group)
+    .eq("week_number", weekNum)
+    .single();
+
+  if (row) {
+    const updatedAt = new Date(row.updated_at);
+    const ageHours = (now.getTime() - updatedAt.getTime()) / (1000 * 60 * 60);
+
+    if (ageHours < TTL_HOURS) {
+      // Свежие данные — отдаём из БД
+      console.log(`БД (свежий): ${group} неделя ${weekNum}`);
+      return objectToMap(row.data);
+    }
+
+    // Данные устарели — идём на МАИ
+    console.log(
+      `БД (устарел ${ageHours.toFixed(1)}ч): ${group} неделя ${weekNum} — обновляем`,
+    );
+  } else {
+    console.log(`БД (нет): ${group} неделя ${weekNum} — загружаем`);
+  }
+
+  // Парсим с сайта
+  const fresh = await fetchFromMAI(group, weekNum);
+
+  if (row) {
+    const existing = objectToMap(row.data);
+    if (lessonsEqual(fresh, existing)) {
+      // Данные не изменились — просто продлеваем TTL
+      await supabase
+        .from("schedules")
+        .update({ updated_at: now.toISOString() })
+        .eq("group_name", group)
+        .eq("week_number", weekNum);
+      console.log(`БД: данные не изменились, TTL продлён`);
+    } else {
+      // Данные изменились — перезаписываем
+      await supabase
+        .from("schedules")
+        .update({ data: mapToObject(fresh), updated_at: now.toISOString() })
+        .eq("group_name", group)
+        .eq("week_number", weekNum);
+      console.log(`БД: данные обновлены`);
+    }
+  } else {
+    // Новая запись
+    await supabase.from("schedules").insert({
+      group_name: group,
+      week_number: weekNum,
+      data: mapToObject(fresh),
+      updated_at: now.toISOString(),
+    });
+    console.log(`БД: новая запись сохранена`);
+  }
+
+  return fresh;
+}
+
+// Фоновая предзагрузка следующих N недель
+function prefetchWeeks(group: string, currentWeek: number, count = 3): void {
+  for (let i = 1; i <= count; i++) {
+    const weekNum = currentWeek + i;
+    getWeekData(group, weekNum).catch((err) => {
+      console.log(`Prefetch неделя ${weekNum}: ${err.message}`);
+    });
+  }
+}
+
+// Публичная функция — вызывается из bot.ts
 export async function getSchedule(
   group: string,
   date: Date,
@@ -153,13 +223,14 @@ export async function getSchedule(
   if (process.env.USE_MOCK === "true") return getMockSchedule(group, date);
 
   const weekNum = getWeekNumber(date);
-  const weekData = await fetchWeekData(group, weekNum);
+  const weekData = await getWeekData(group, weekNum);
 
-  const dayOfWeek = date.getDay();
-  return weekData.get(dayOfWeek) ?? [];
+  // Фоновая загрузка следующих 3 недель (не блокирует ответ)
+  prefetchWeeks(group, weekNum);
+
+  return weekData.get(date.getDay()) ?? [];
 }
 
-// Парсит всю неделю и возвращает Map<dayOfWeek, Lesson[]>
 function parseWholeWeek(html: string): Map<number, Lesson[]> {
   const $ = cheerio.load(html);
   const result = new Map<number, Lesson[]>();
@@ -182,7 +253,6 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
       .replace(/\u00A0/g, " ")
       .trim();
 
-    // Определяем день недели из заголовка
     const dayMatch = titleText.match(/^(\S+),/);
     const dayOfWeek = dayMatch ? DAY_MAP[dayMatch[1].toLowerCase()] : undefined;
     if (dayOfWeek === undefined) return;
