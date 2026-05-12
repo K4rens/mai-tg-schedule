@@ -311,7 +311,6 @@ bot.action("next_week", async (ctx) => {
   await sendWeekSchedule(ctx, userId, monday);
 });
 
-// --- Запуск ---
 
 bot.launch({ dropPendingUpdates: true });
 console.log("🚀 Бот запущен!");
