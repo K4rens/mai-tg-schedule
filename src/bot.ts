@@ -313,7 +313,7 @@ bot.action("next_week", async (ctx) => {
 
 
 bot.launch({ dropPendingUpdates: true });
-console.log("🚀 Бот запущен!");
+console.log("🚀 Бот запущен!!");
 
 process.once("SIGINT", () => bot.stop("SIGINT"));
 process.once("SIGTERM", () => bot.stop("SIGTERM"));
