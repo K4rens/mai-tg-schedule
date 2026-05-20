@@ -7,6 +7,7 @@ exports.deleteUser = deleteUser;
 exports.incrementUserStats = incrementUserStats;
 exports.getStatsList = getStatsList;
 exports.updateLastStatsCounts = updateLastStatsCounts;
+exports.getAllUserIds = getAllUserIds;
 const supabase_js_1 = require("@supabase/supabase-js");
 const supabase = (0, supabase_js_1.createClient)(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 const store = new Map();
@@ -88,4 +89,12 @@ async function updateLastStatsCounts() {
     catch (err) {
         console.error("Ошибка updateLastStatsCounts:", err);
     }
+}
+async function getAllUserIds() {
+    const { data, error } = await supabase.from("users").select("user_id");
+    if (error || !data) {
+        console.error("Ошибка получения списка пользователей:", error);
+        return [];
+    }
+    return data.map((row) => row.user_id);
 }

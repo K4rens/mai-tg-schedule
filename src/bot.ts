@@ -15,6 +15,7 @@ import {
   incrementUserStats,
   getStatsList,
   updateLastStatsCounts,
+  getAllUserIds, 
 } from "./storage";
 import { Lesson } from "./types";
 
@@ -173,6 +174,54 @@ bot.command("stats", async (ctx) => {
   await updateLastStatsCounts();
 });
 
+bot.command("alert", async (ctx) => {
+  if (ctx.from.id !== ADMIN_ID) return;
+
+  const message = ctx.message.text.replace(/^\/alert\s*/, "").trim();
+  if (!message) {
+    return ctx.reply(
+      "❌ Напиши текст после /alert\nПример: /alert Бот обновился!",
+    );
+  }
+
+  const userIds = await getAllUserIds();
+  if (userIds.length === 0) {
+    return ctx.reply("📭 Список пользователей пуст.");
+  }
+
+  await ctx.reply(
+    `📤 Рассылаю сообщение для ${userIds.length} пользователей...`,
+  );
+
+  let sent = 0;
+  let failed = 0;
+  const batchSize = 25;
+  const delayMs = 1000;
+
+  for (let i = 0; i < userIds.length; i += batchSize) {
+    const batch = userIds.slice(i, i + batchSize);
+
+    await Promise.allSettled(
+      batch.map(async (userId) => {
+        try {
+          await ctx.telegram.sendMessage(userId, message);
+          sent++;
+        } catch {
+          failed++;
+        }
+      }),
+    );
+
+    if (i + batchSize < userIds.length) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+
+  await ctx.reply(
+    `✅ Рассылка завершена!\n\n📤 Доставлено: ${sent}\n❌ Не доставлено: ${failed}`,
+  );
+});
+
 bot.command("today", async (ctx) => {
   await incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
   const state = getUser(ctx.from.id);
@@ -207,14 +256,12 @@ bot.on("text", async (ctx) => {
     `✅ Группа ${normalizedGroup} сохранена. Загружаю расписание...`,
   );
 
-  // Предзагрузка текущей + 3 следующих недель в фоне
   const currentWeek = getWeekNumber(new Date());
   prefetchWeeksForGroup(normalizedGroup, currentWeek, 3).catch(() => {});
 
   await sendDaySchedule(ctx, userId);
 });
 
-// --- Кнопки ---
 
 bot.action("prev_day", async (ctx) => {
   await ctx.answerCbQuery();

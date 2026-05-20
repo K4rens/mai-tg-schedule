@@ -177,6 +177,39 @@ bot.command("stats", async (ctx) => {
     await ctx.reply(message);
     await (0, storage_1.updateLastStatsCounts)();
 });
+bot.command("alert", async (ctx) => {
+    if (ctx.from.id !== ADMIN_ID)
+        return;
+    const message = ctx.message.text.replace(/^\/alert\s*/, "").trim();
+    if (!message) {
+        return ctx.reply("❌ Напиши текст после /alert\nПример: /alert Бот обновился!");
+    }
+    const userIds = await (0, storage_1.getAllUserIds)();
+    if (userIds.length === 0) {
+        return ctx.reply("📭 Список пользователей пуст.");
+    }
+    await ctx.reply(`📤 Рассылаю сообщение для ${userIds.length} пользователей...`);
+    let sent = 0;
+    let failed = 0;
+    const batchSize = 25;
+    const delayMs = 1000;
+    for (let i = 0; i < userIds.length; i += batchSize) {
+        const batch = userIds.slice(i, i + batchSize);
+        await Promise.allSettled(batch.map(async (userId) => {
+            try {
+                await ctx.telegram.sendMessage(userId, message);
+                sent++;
+            }
+            catch {
+                failed++;
+            }
+        }));
+        if (i + batchSize < userIds.length) {
+            await new Promise((r) => setTimeout(r, delayMs));
+        }
+    }
+    await ctx.reply(`✅ Рассылка завершена!\n\n📤 Доставлено: ${sent}\n❌ Не доставлено: ${failed}`);
+});
 bot.command("today", async (ctx) => {
     await (0, storage_1.incrementUserStats)(ctx.from.id, ctx.from.username, ctx.from.first_name);
     const state = (0, storage_1.getUser)(ctx.from.id);
@@ -206,12 +239,10 @@ bot.on("text", async (ctx) => {
     const normalizedGroup = normalizeGroupName(rawText);
     (0, storage_1.setUser)(userId, normalizedGroup, new Date());
     await ctx.reply(`✅ Группа ${normalizedGroup} сохранена. Загружаю расписание...`);
-    // Предзагрузка текущей + 3 следующих недель в фоне
     const currentWeek = (0, api_1.getWeekNumber)(new Date());
     (0, api_1.prefetchWeeksForGroup)(normalizedGroup, currentWeek, 3).catch(() => { });
     await sendDaySchedule(ctx, userId);
 });
-// --- Кнопки ---
 bot.action("prev_day", async (ctx) => {
     await ctx.answerCbQuery();
     const userId = ctx.from.id;

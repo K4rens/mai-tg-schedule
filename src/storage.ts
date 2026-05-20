@@ -104,3 +104,14 @@ export async function updateLastStatsCounts(): Promise<void> {
     console.error("Ошибка updateLastStatsCounts:", err);
   }
 }
+
+export async function getAllUserIds(): Promise<number[]> {
+  const { data, error } = await supabase.from("users").select("user_id");
+
+  if (error || !data) {
+    console.error("Ошибка получения списка пользователей:", error);
+    return [];
+  }
+
+  return data.map((row) => row.user_id);
+}
