@@ -1,0 +1,316 @@
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+const dotenv = __importStar(require("dotenv"));
+dotenv.config();
+const telegraf_1 = require("telegraf");
+const api_1 = require("./api");
+const formatter_1 = require("./formatter");
+const storage_1 = require("./storage");
+const ADMIN_ID = process.env.ADMIN_ID ? Number(process.env.ADMIN_ID) : null;
+const BOT_TOKEN = process.env.BOT_TOKEN;
+if (!BOT_TOKEN) {
+    console.error("Не задан BOT_TOKEN в .env файле!");
+    process.exit(1);
+}
+const bot = new telegraf_1.Telegraf(BOT_TOKEN);
+function normalizeGroupName(input) {
+    let text = input.trim().toUpperCase();
+    const latToCyr = {
+        M: "М",
+        O: "О",
+        B: "Б",
+        A: "А",
+        C: "С",
+        H: "Н",
+        P: "Р",
+        T: "Т",
+        X: "Х",
+        E: "Е",
+        K: "К",
+        Y: "У",
+    };
+    text = text
+        .split("")
+        .map((char) => latToCyr[char] || char)
+        .join("");
+    text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
+    return text;
+}
+const GROUP_REGEX = /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
+function navKeyboard(mode = "day") {
+    if (mode === "day") {
+        return telegraf_1.Markup.inlineKeyboard([
+            [
+                telegraf_1.Markup.button.callback("◀️", "prev_day"),
+                telegraf_1.Markup.button.callback("🏠", "today"),
+                telegraf_1.Markup.button.callback("▶️", "next_day"),
+            ],
+            [telegraf_1.Markup.button.callback("📅 По неделям", "week")],
+        ]);
+    }
+    else {
+        return telegraf_1.Markup.inlineKeyboard([
+            [
+                telegraf_1.Markup.button.callback("⬅️", "prev_week"),
+                telegraf_1.Markup.button.callback("➡️", "next_week"),
+            ],
+            [telegraf_1.Markup.button.callback("📅 По дням", "today")],
+        ]);
+    }
+}
+function getMondayOfWeek(date) {
+    const d = new Date(date);
+    const day = d.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    d.setDate(d.getDate() + diff);
+    d.setHours(0, 0, 0, 0);
+    return d;
+}
+async function sendDaySchedule(ctx, userId) {
+    const state = (0, storage_1.getUser)(userId);
+    if (!state) {
+        await ctx.reply("Введите вашу группу. Напишите /start");
+        return;
+    }
+    try {
+        const lessons = await (0, api_1.getSchedule)(state.group, state.currentDate);
+        const text = (0, formatter_1.formatDaySchedule)(state.group, state.currentDate, lessons);
+        await ctx.reply(text, { parse_mode: "MarkdownV2", ...navKeyboard("day") });
+    }
+    catch (err) {
+        console.error("Ошибка в sendDaySchedule:", err);
+        await ctx.reply((0, formatter_1.formatError)(err), { parse_mode: "MarkdownV2" });
+    }
+}
+async function sendWeekSchedule(ctx, userId, weekStart) {
+    const state = (0, storage_1.getUser)(userId);
+    if (!state) {
+        await ctx.reply("Введите вашу группу. Напишите /start");
+        return;
+    }
+    try {
+        const weekData = new Map();
+        for (let i = 0; i < 7; i++) {
+            const d = new Date(weekStart);
+            d.setDate(d.getDate() + i);
+            const dayOfWeek = d.getDay();
+            try {
+                const lessons = await (0, api_1.getSchedule)(state.group, d);
+                weekData.set(dayOfWeek, lessons);
+            }
+            catch {
+                weekData.set(dayOfWeek, []);
+            }
+        }
+        const text = (0, formatter_1.formatWeekSchedule)(state.group, weekStart, weekData);
+        try {
+            await ctx.editMessageText(text, {
+                parse_mode: "MarkdownV2",
+                ...navKeyboard("week"),
+            });
+        }
+        catch {
+            await ctx.reply(text, {
+                parse_mode: "MarkdownV2",
+                ...navKeyboard("week"),
+            });
+        }
+    }
+    catch (err) {
+        console.error("Ошибка в sendWeekSchedule:", err);
+        await ctx.reply((0, formatter_1.formatError)(err), { parse_mode: "MarkdownV2" });
+    }
+}
+// --- Команды ---
+bot.start(async (ctx) => {
+    await (0, storage_1.incrementUserStats)(ctx.from.id, ctx.from.username, ctx.from.first_name);
+    await ctx.reply("👋 Привет! Это бот с расписанием МАИ\n\nВведите свою группу\nПример: М8О-103БВ-25");
+});
+bot.command("stats", async (ctx) => {
+    if (ctx.from.id !== ADMIN_ID)
+        return;
+    const statsList = await (0, storage_1.getStatsList)();
+    if (statsList.length === 0) {
+        await ctx.reply("📊 Статистика пока пуста.");
+        return;
+    }
+    let message = `📊 Статистика\nВсего пользователей: ${statsList.length}\n\n`;
+    statsList.forEach((s, i) => {
+        const name = s.username ? `@${s.username}` : s.firstName;
+        const diff = s.count - s.lastCount;
+        const badge = s.lastCount === 0 ? " (new)" : diff > 0 ? ` (+${diff})` : "";
+        message += `${i + 1}. ${name} — ${s.count} запросов${badge}\n`;
+    });
+    await ctx.reply(message);
+    await (0, storage_1.updateLastStatsCounts)();
+});
+bot.command("today", async (ctx) => {
+    await (0, storage_1.incrementUserStats)(ctx.from.id, ctx.from.username, ctx.from.first_name);
+    const state = (0, storage_1.getUser)(ctx.from.id);
+    if (!state)
+        return ctx.reply("Сначала введите группу.");
+    (0, storage_1.updateDate)(ctx.from.id, new Date());
+    await sendDaySchedule(ctx, ctx.from.id);
+});
+bot.command("week", async (ctx) => {
+    await (0, storage_1.incrementUserStats)(ctx.from.id, ctx.from.username, ctx.from.first_name);
+    const state = (0, storage_1.getUser)(ctx.from.id);
+    if (!state)
+        return ctx.reply("Сначала введите группу.");
+    const monday = getMondayOfWeek(new Date());
+    await sendWeekSchedule(ctx, ctx.from.id, monday);
+});
+bot.on("text", async (ctx) => {
+    const userId = ctx.from.id;
+    await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
+    const rawText = ctx.message.text.trim();
+    if (rawText.startsWith("/"))
+        return;
+    if (!GROUP_REGEX.test(rawText)) {
+        await ctx.reply("Не похоже на код группы МАИ. Попробуйте еще раз.");
+        return;
+    }
+    const normalizedGroup = normalizeGroupName(rawText);
+    (0, storage_1.setUser)(userId, normalizedGroup, new Date());
+    await ctx.reply(`✅ Группа ${normalizedGroup} сохранена. Загружаю расписание...`);
+    // Предзагрузка текущей + 3 следующих недель в фоне
+    const currentWeek = (0, api_1.getWeekNumber)(new Date());
+    (0, api_1.prefetchWeeksForGroup)(normalizedGroup, currentWeek, 3).catch(() => { });
+    await sendDaySchedule(ctx, userId);
+});
+// --- Кнопки ---
+bot.action("prev_day", async (ctx) => {
+    await ctx.answerCbQuery();
+    const userId = ctx.from.id;
+    await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
+    const state = (0, storage_1.getUser)(userId);
+    if (!state)
+        return;
+    const newDate = new Date(state.currentDate);
+    newDate.setDate(newDate.getDate() - 1);
+    (0, storage_1.updateDate)(userId, newDate);
+    try {
+        const lessons = await (0, api_1.getSchedule)(state.group, newDate);
+        const text = (0, formatter_1.formatDaySchedule)(state.group, newDate, lessons);
+        await ctx.editMessageText(text, {
+            parse_mode: "MarkdownV2",
+            ...navKeyboard("day"),
+        });
+    }
+    catch (err) {
+        await ctx.reply((0, formatter_1.formatError)(err), { parse_mode: "MarkdownV2" });
+    }
+});
+bot.action("next_day", async (ctx) => {
+    await ctx.answerCbQuery();
+    const userId = ctx.from.id;
+    await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
+    const state = (0, storage_1.getUser)(userId);
+    if (!state)
+        return;
+    const newDate = new Date(state.currentDate);
+    newDate.setDate(newDate.getDate() + 1);
+    (0, storage_1.updateDate)(userId, newDate);
+    try {
+        const lessons = await (0, api_1.getSchedule)(state.group, newDate);
+        const text = (0, formatter_1.formatDaySchedule)(state.group, newDate, lessons);
+        await ctx.editMessageText(text, {
+            parse_mode: "MarkdownV2",
+            ...navKeyboard("day"),
+        });
+    }
+    catch (err) {
+        await ctx.reply((0, formatter_1.formatError)(err), { parse_mode: "MarkdownV2" });
+    }
+});
+bot.action("today", async (ctx) => {
+    await ctx.answerCbQuery();
+    const userId = ctx.from.id;
+    await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
+    const state = (0, storage_1.getUser)(userId);
+    if (!state)
+        return;
+    const today = new Date();
+    (0, storage_1.updateDate)(userId, today);
+    try {
+        const lessons = await (0, api_1.getSchedule)(state.group, today);
+        const text = (0, formatter_1.formatDaySchedule)(state.group, today, lessons);
+        await ctx.editMessageText(text, {
+            parse_mode: "MarkdownV2",
+            ...navKeyboard("day"),
+        });
+    }
+    catch (err) {
+        await ctx.reply((0, formatter_1.formatError)(err), { parse_mode: "MarkdownV2" });
+    }
+});
+bot.action("week", async (ctx) => {
+    await ctx.answerCbQuery();
+    const userId = ctx.from.id;
+    await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
+    const state = (0, storage_1.getUser)(userId);
+    if (!state)
+        return;
+    await sendWeekSchedule(ctx, userId, getMondayOfWeek(state.currentDate));
+});
+bot.action("prev_week", async (ctx) => {
+    await ctx.answerCbQuery();
+    const userId = ctx.from.id;
+    await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
+    const state = (0, storage_1.getUser)(userId);
+    if (!state)
+        return;
+    const monday = getMondayOfWeek(state.currentDate);
+    monday.setDate(monday.getDate() - 7);
+    (0, storage_1.updateDate)(userId, monday);
+    await sendWeekSchedule(ctx, userId, monday);
+});
+bot.action("next_week", async (ctx) => {
+    await ctx.answerCbQuery();
+    const userId = ctx.from.id;
+    await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
+    const state = (0, storage_1.getUser)(userId);
+    if (!state)
+        return;
+    const monday = getMondayOfWeek(state.currentDate);
+    monday.setDate(monday.getDate() + 7);
+    (0, storage_1.updateDate)(userId, monday);
+    await sendWeekSchedule(ctx, userId, monday);
+});
+bot.launch({ dropPendingUpdates: true });
+console.log("🚀 Бот запущен!!");
+process.once("SIGINT", () => bot.stop("SIGINT"));
+process.once("SIGTERM", () => bot.stop("SIGTERM"));
