@@ -36,7 +36,7 @@ function formatDayBlock(date, lessons) {
                 .trim();
             lines.push(`>${escape(cleanTeacher)}`);
         }
-        const timeRoomType = `${lesson.time} ~ ${lesson.room} ~ ${lesson.type}`;
+        const timeRoomType = `${lesson.time} ${lesson.room} ${lesson.type}`;
         lines.push(`>${escape(timeRoomType)}`);
     });
     return lines.join("\n");
