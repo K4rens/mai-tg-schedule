@@ -96,7 +96,7 @@ export function formatError(error: unknown): string {
   return "⚠️ Не удалось загрузить расписание\\. Попробуйте позже\\.";
 }
 
-export function formatExamsSchedule(group: string, exams: ExamEntry[]): string {
+export function formatExamsSchedule(group: string, exams: any[]): string {
   const lines: string[] = [];
   lines.push(escapeMarkdown(`📅 Сессия и экзамены — ${group}`));
   lines.push("");
@@ -108,7 +108,7 @@ export function formatExamsSchedule(group: string, exams: ExamEntry[]): string {
     return lines.join("\n");
   }
 
-  const grouped = new Map<string, ExamEntry[]>();
+  const grouped = new Map<string, any[]>();
   exams.forEach((e) => {
     if (!grouped.has(e.date)) grouped.set(e.date, []);
     grouped.get(e.date)!.push(e);

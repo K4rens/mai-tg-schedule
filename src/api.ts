@@ -145,7 +145,6 @@ async function readFromDB(
   return { data: objectToMap(row.data), ageHours };
 }
 
-
 async function saveToDB(
   group: string,
   weekNum: number,
@@ -161,14 +160,12 @@ async function saveToDB(
         .update({ updated_at: now })
         .eq("group_name", group)
         .eq("week_number", weekNum);
-      console.log(`БД: TTL продлён — ${group} неделя ${weekNum}`);
     } else {
       await supabase
         .from("schedules")
         .update({ data: mapToObject(fresh), updated_at: now })
         .eq("group_name", group)
         .eq("week_number", weekNum);
-      console.log(`БД: данные обновлены — ${group} неделя ${weekNum}`);
     }
   } else {
     await supabase.from("schedules").insert({
@@ -177,7 +174,6 @@ async function saveToDB(
       data: mapToObject(fresh),
       updated_at: now,
     });
-    console.log(`БД: новая запись — ${group} неделя ${weekNum}`);
   }
 }
 
@@ -203,19 +199,12 @@ async function getWeekData(
   const cached = await readFromDB(group, weekNum);
 
   if (cached) {
-    console.log(
-      `БД (${cached.ageHours.toFixed(1)}ч): ${group} неделя ${weekNum}`,
-    );
-
     if (cached.ageHours >= TTL_HOURS) {
-      console.log(`Фоновое обновление запущено — ${group} неделя ${weekNum}`);
       refreshInBackground(group, weekNum, cached.data);
     }
-
     return cached.data;
   }
 
-  console.log(`Загрузка с МАИ: ${group} неделя ${weekNum}`);
   const fresh = await fetchFromMAI(group, weekNum);
   await saveToDB(group, weekNum, fresh);
   return fresh;
@@ -243,7 +232,6 @@ export async function prefetchWeeksForGroup(
         const fresh = await fetchFromMAI(group, weekNum);
         await saveToDB(group, weekNum, fresh, cached.data);
       }
-
     }),
   );
 }
@@ -282,7 +270,6 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
       .text()
       .replace(/\u00A0/g, " ")
       .trim();
-
     const dayMatch = titleText.match(/^(\S+),/);
     const dayOfWeek = dayMatch ? DAY_MAP[dayMatch[1].toLowerCase()] : undefined;
     if (dayOfWeek === undefined) return;
@@ -291,7 +278,6 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
 
     $item.find(".step-content > .mb-4").each((_, lessonEl) => {
       const $lesson = $(lessonEl);
-
       const subjectRaw = $lesson.find("p.mb-2").text().trim();
       const subject = subjectRaw.replace(/\s*(ЛК|ПЗ|ЛР)\s*$/, "").trim();
       if (!subject) return;
@@ -317,7 +303,6 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
 
       const teacher =
         $lesson.find(".list-inline-item a").first().text().trim() || "";
-
       let room = "";
       $lesson.find(".list-inline-item").each((_, li) => {
         const $li = $(li);
@@ -341,114 +326,147 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
 
     result.set(dayOfWeek, lessons);
   });
-
   return result;
 }
 
 function getMockSchedule(group: string, date: Date): Lesson[] {
-  const day = date.getDay();
-  if (day === 0 || day === 6) return [];
-  const validPrefixes = ["М", "Б", "А", "С"];
-  if (!validPrefixes.some((p) => group.startsWith(p)))
-    throw new Error("GROUP_NOT_FOUND");
-  return [
-    {
-      subject: "Математический анализ",
-      teacher: "Иванов И.И.",
-      time: "09:00–10:30",
-      type: "ЛК",
-      room: "А-101",
-    },
-    {
-      subject: "Физика",
-      teacher: "Петрова А.С.",
-      time: "10:45–12:15",
-      type: "ПЗ",
-      room: "Б-204",
-    },
-    {
-      subject: "Теормех",
-      teacher: "Сидоров В.В.",
-      time: "13:00–14:30",
-      type: "ЛР",
-      room: "В-312",
-    },
-  ];
+  return [];
 }
+
+
+function getMonday(date: Date): Date {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+  return new Date(d.setDate(diff));
+}
+
+function getSessionWeeks(currentDate: Date = new Date()): Date[] {
+  const currentMonth = currentDate.getMonth();
+  const currentYear = currentDate.getFullYear();
+  const weeks: Date[] = [];
+
+  if (currentMonth >= 8 || currentMonth <= 1) {
+    const startYear = currentMonth <= 1 ? currentYear - 1 : currentYear;
+    const start = new Date(startYear, 11, 15);
+    const end = new Date(startYear + 1, 1, 1);
+    let current = getMonday(start);
+    while (current < end) {
+      weeks.push(new Date(current));
+      current.setDate(current.getDate() + 7);
+    }
+  } else {
+    const start = new Date(currentYear, 4, 15);
+    const end = new Date(currentYear, 6, 15);
+    let current = getMonday(start);
+    while (current < end) {
+      weeks.push(new Date(current));
+      current.setDate(current.getDate() + 7);
+    }
+  }
+  return weeks;
+}
+
+export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
+  const sessionWeeks = getSessionWeeks();
+  const allExams: ExamEntry[] = [];
+
+  for (const weekDate of sessionWeeks) {
+    const weekNum = getWeekNumber(weekDate);
+
+    const weekSchedule = await getWeekData(group, weekNum);
+
+    for (const [dayOfWeek, lessons] of weekSchedule.entries()) {
+      const examsOnly = lessons.filter((lesson) => {
+        const t = lesson.type.toUpperCase();
+        return t.includes("ЭКЗ") || t.includes("КОНС") || t.includes("ЗАЧ");
+      });
+
+      if (examsOnly.length > 0) {
+        const examDate = new Date(weekDate);
+        const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+        examDate.setDate(weekDate.getDate() + diff);
+
+        const dayNames = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+        const d = String(examDate.getDate()).padStart(2, "0");
+        const m = String(examDate.getMonth() + 1).padStart(2, "0");
+        const dateStr = `${dayNames[examDate.getDay()]} ~ ${d}.${m}`;
+
+        for (const exam of examsOnly) {
+          allExams.push({
+            date: dateStr,
+            subject: exam.subject,
+            teacher: exam.teacher,
+            time: exam.time,
+            type: exam.type,
+            room: exam.room,
+          });
+        }
+      }
+    }
+  }
+
+  await supabase.from("exams").delete().eq("group_name", group);
+
+  if (allExams.length > 0) {
+    const inserts = allExams.map((e) => ({ group_name: group, ...e }));
+    await supabase.from("exams").insert(inserts);
+  }
+
+  await supabase.from("exam_cache_meta").upsert(
+    {
+      group_name: group,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "group_name" },
+  );
+
+  return allExams;
+}
+
 export async function getExamSchedule(group: string): Promise<ExamEntry[]> {
   try {
-    const sessionCookie = await getSession();
-    const url = `https://mai.ru/education/studies/schedule/index.php?group=${encodeURIComponent(group)}`;
+    const { data: meta } = await supabase
+      .from("exam_cache_meta")
+      .select("updated_at")
+      .eq("group_name", group)
+      .single();
 
-    const response = await nodeFetch(url, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
-        Cookie: sessionCookie,
-      },
-    });
+    let needUpdate = false;
+    if (!meta) {
+      needUpdate = true;
+    } else {
+      const age = Date.now() - new Date(meta.updated_at).getTime();
+      if (age > 24 * 60 * 60 * 1000) needUpdate = true; // старше 24 часов
+    }
 
-    const html = await response.text();
-    const $ = cheerio.load(html);
-    const exams: ExamEntry[] = [];
-
-    let $sessionContainer = $("#sc-tab-2");
-    if ($sessionContainer.length === 0) {
-
-      const tabId = ($(".nav-tabs .nav-link") as cheerio.Cheerio<Element>)
-        .filter((_, el) => $(el).text().toLowerCase().includes("сесси"))
-        .attr("href");
-      if (tabId) {
-        $sessionContainer = $(tabId) as cheerio.Cheerio<Element>;
+    if (needUpdate) {
+      if (!meta) {
+        return await forceUpdateExams(group);
+      } else {
+        forceUpdateExams(group).catch(console.error);
       }
     }
 
-    const $target =
-      $sessionContainer.length > 0 ? $sessionContainer : $("body");
+    const { data: exams } = await supabase
+      .from("exams")
+      .select("*")
+      .eq("group_name", group);
 
-    $target.find(".sc-day").each((_, dayEl) => {
-      const $day = $(dayEl);
-      const dateStr = $day
-        .find(".sc-day-header")
-        .text()
-        .replace(/\s+/g, " ")
-        .trim();
+    if (exams && exams.length > 0) {
+      return exams.map((e) => ({
+        date: e.date,
+        subject: e.subject,
+        teacher: e.teacher,
+        time: e.time,
+        type: e.type,
+        room: e.room,
+      }));
+    }
 
-      if ($sessionContainer.length === 0 && !/\d/.test(dateStr)) {
-        return;
-      }
-
-      $day.find(".sc-item").each((_, lessonEl) => {
-        const $lesson = $(lessonEl);
-
-        const time = $lesson.find(".sc-item-time").text().trim();
-        const subject = $lesson.find(".sc-item-title").text().trim();
-        const type = $lesson.find(".sc-item-type").text().trim();
-        const teacher =
-          $lesson.find(".list-inline-item a").first().text().trim() || "";
-
-        let room = "";
-        $lesson.find(".list-inline-item").each((_, li) => {
-          const $li = $(li);
-          if ($li.find(".fa-map-marker-alt").length > 0) {
-            room = $li.text().trim();
-          }
-        });
-
-        exams.push({
-          date: dateStr,
-          subject,
-          teacher,
-          time,
-          type,
-          room,
-        });
-      });
-    });
-
-    return exams;
+    return [];
   } catch (err) {
-    console.error("Ошибка в getExamSchedule:", err);
+    console.error("Ошибка getExamSchedule", err);
     return [];
   }
 }

@@ -70,33 +70,19 @@ function normalizeGroupName(input) {
     return text;
 }
 const GROUP_REGEX = /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
-function navKeyboard(mode = "day") {
-    if (mode === "day") {
-        return telegraf_1.Markup.inlineKeyboard([
-            [
-                telegraf_1.Markup.button.callback("◀️", "prev_day"),
-                telegraf_1.Markup.button.callback("🏠", "today"),
-                telegraf_1.Markup.button.callback("▶️", "next_day"),
-            ],
-            [
-                telegraf_1.Markup.button.callback("📅 По неделям", "week"),
-                telegraf_1.Markup.button.callback("📋 Экзамены", "exams"),
-            ],
-        ]);
-    }
-    else {
-        return telegraf_1.Markup.inlineKeyboard([
-            [
-                telegraf_1.Markup.button.callback("⬅️", "prev_week"),
-                telegraf_1.Markup.button.callback("🏠", "this_week"),
-                telegraf_1.Markup.button.callback("➡️", "next_week"),
-            ],
-            [
-                telegraf_1.Markup.button.callback("📅 По дням", "today"),
-                telegraf_1.Markup.button.callback("📋 Экзамены", "exams"),
-            ],
-        ]);
-    }
+function navKeyboard(type) {
+    return telegraf_1.Markup.inlineKeyboard([
+        [
+            telegraf_1.Markup.button.callback("⬅️", "prev"),
+            telegraf_1.Markup.button.callback("📅 Текущая", "today"),
+            telegraf_1.Markup.button.callback("➡️", "next"),
+        ],
+        [
+            telegraf_1.Markup.button.callback(type === "day" ? "🟢 По дням" : "По дням", "toggle_day"),
+            telegraf_1.Markup.button.callback(type === "week" ? "🟢 По неделям" : "По неделям", "toggle_week"),
+        ],
+        [telegraf_1.Markup.button.callback("📝 Экзамены", "exams")],
+    ]);
 }
 function examsKeyboard() {
     return telegraf_1.Markup.inlineKeyboard([
@@ -377,28 +363,22 @@ bot.action("exams", async (ctx) => {
     if (!state)
         return ctx.reply("Сначала введите группу.");
     try {
-        try {
-            await ctx.editMessageText("⏳ Загружаю расписание сессии...");
-        }
-        catch { }
-        const exams = await (0, api_1.getExamSchedule)(state.group);
-        const text = (0, formatter_1.formatExamsSchedule)(state.group, exams);
-        try {
-            await ctx.editMessageText(text, {
-                parse_mode: "MarkdownV2",
-                ...examsKeyboard(),
-            });
-        }
-        catch {
-            await ctx.reply(text, {
-                parse_mode: "MarkdownV2",
-                ...examsKeyboard(),
-            });
-        }
+        await ctx.editMessageText("⏳ Загружаю расписание сессии...");
     }
-    catch (err) {
-        console.error("Ошибка при обработке экшена exams:", err);
-        await ctx.reply("❌ Не удалось загрузить расписание сессии.");
+    catch { }
+    const exams = await (0, api_1.getExamSchedule)(state.group); // Теперь качает из базы/фоново
+    const text = (0, formatter_1.formatExamsSchedule)(state.group, exams);
+    try {
+        await ctx.editMessageText(text, {
+            parse_mode: "MarkdownV2",
+            ...examsKeyboard(),
+        });
+    }
+    catch {
+        await ctx.reply(text, {
+            parse_mode: "MarkdownV2",
+            ...examsKeyboard(),
+        });
     }
 });
 bot.launch({ dropPendingUpdates: true });
