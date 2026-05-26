@@ -63,26 +63,30 @@ function normalizeGroupName(input: string): string {
 const GROUP_REGEX =
   /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
 
-function navKeyboard(type: "day" | "week") {
-  return Markup.inlineKeyboard([
-    [
-      Markup.button.callback("⬅️", "prev"),
-      Markup.button.callback("📅 Текущая", "today"),
-      Markup.button.callback("➡️", "next"),
-    ],
-    [
-      Markup.button.callback(
-        type === "day" ? "🟢 По дням" : "По дням",
-        "toggle_day",
-      ),
-      Markup.button.callback(
-        type === "week" ? "🟢 По неделям" : "По неделям",
-        "toggle_week",
-      ),
-    ],
-    [Markup.button.callback("📝 Экзамены", "exams")],
-  ]);
+function navKeyboard(mode: "day" | "week" = "day") {
+  if (mode === "day") {
+    return Markup.inlineKeyboard([
+      [
+        Markup.button.callback("◀️", "prev_day"),
+        Markup.button.callback("🏠", "today"),
+        Markup.button.callback("▶️", "next_day"),
+      ],
+      [Markup.button.callback("📅 По неделям", "week")],
+      [Markup.button.callback("📝 Экзамены", "exams")],
+    ]);
+  } else {
+    return Markup.inlineKeyboard([
+      [
+        Markup.button.callback("⬅️", "prev_week"),
+        Markup.button.callback("🏠", "this_week"),
+        Markup.button.callback("➡️", "next_week"),
+      ],
+      [Markup.button.callback("📅 По дням", "today")],
+      [Markup.button.callback("📝 Экзамены", "exams")],
+    ]);
+  }
 }
+
 function examsKeyboard() {
   return Markup.inlineKeyboard([
     [
