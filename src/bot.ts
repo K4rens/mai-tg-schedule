@@ -2,11 +2,17 @@ import * as dotenv from "dotenv";
 dotenv.config();
 
 import { Telegraf, Markup, Context } from "telegraf";
-import { getSchedule, getWeekNumber, prefetchWeeksForGroup } from "./api";
+import {
+  getSchedule,
+  getWeekNumber,
+  prefetchWeeksForGroup,
+  getExamSchedule,
+} from "./api";
 import {
   formatDaySchedule,
   formatWeekSchedule,
   formatError,
+  formatExamsSchedule,
 } from "./formatter";
 import {
   getUser,
@@ -64,7 +70,10 @@ function navKeyboard(mode: "day" | "week" = "day") {
         Markup.button.callback("🏠", "today"),
         Markup.button.callback("▶️", "next_day"),
       ],
-      [Markup.button.callback("📅 По неделям", "week")],
+      [
+        Markup.button.callback("📅 По неделям", "week"),
+        Markup.button.callback("📋 Экзамены", "exams"),
+      ],
     ]);
   } else {
     return Markup.inlineKeyboard([
@@ -73,9 +82,21 @@ function navKeyboard(mode: "day" | "week" = "day") {
         Markup.button.callback("🏠", "this_week"),
         Markup.button.callback("➡️", "next_week"),
       ],
-      [Markup.button.callback("📅 По дням", "today")],
+      [
+        Markup.button.callback("📅 По дням", "today"),
+        Markup.button.callback("📋 Экзамены", "exams"),
+      ],
     ]);
   }
+}
+
+function examsKeyboard() {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback("📅 По дням", "today"),
+      Markup.button.callback("📅 По неделям", "week"),
+    ],
+  ]);
 }
 
 function getMondayOfWeek(date: Date): Date {
@@ -139,7 +160,7 @@ async function sendWeekSchedule(
       });
     }
   } catch (err) {
-    console.error("Ошибка in sendWeekSchedule:", err);
+    console.error("Ошибка в sendWeekSchedule:", err);
     await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
   }
 }
@@ -378,10 +399,41 @@ bot.action("this_week", async (ctx) => {
   await incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name);
   const state = await getUser(userId);
   if (!state) return;
-
   const today = new Date();
   await updateDate(userId, today);
   await sendWeekSchedule(ctx, userId, getMondayOfWeek(today));
+});
+
+bot.action("exams", async (ctx) => {
+  await ctx.answerCbQuery();
+  const userId = ctx.from!.id;
+  await incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name);
+  const state = await getUser(userId);
+  if (!state) return ctx.reply("Сначала введите группу.");
+
+  try {
+    try {
+      await ctx.editMessageText("⏳ Загружаю расписание сессии...");
+    } catch {}
+
+    const exams = await getExamSchedule(state.group);
+    const text = formatExamsSchedule(state.group, exams);
+
+    try {
+      await ctx.editMessageText(text, {
+        parse_mode: "MarkdownV2",
+        ...examsKeyboard(),
+      });
+    } catch {
+      await ctx.reply(text, {
+        parse_mode: "MarkdownV2",
+        ...examsKeyboard(),
+      });
+    }
+  } catch (err) {
+    console.error("Ошибка при обработке экшена exams:", err);
+    await ctx.reply("❌ Не удалось загрузить расписание сессии.");
+  }
 });
 
 bot.launch({ dropPendingUpdates: true });

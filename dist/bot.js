@@ -78,7 +78,10 @@ function navKeyboard(mode = "day") {
                 telegraf_1.Markup.button.callback("🏠", "today"),
                 telegraf_1.Markup.button.callback("▶️", "next_day"),
             ],
-            [telegraf_1.Markup.button.callback("📅 По неделям", "week")],
+            [
+                telegraf_1.Markup.button.callback("📅 По неделям", "week"),
+                telegraf_1.Markup.button.callback("📋 Экзамены", "exams"),
+            ],
         ]);
     }
     else {
@@ -88,9 +91,20 @@ function navKeyboard(mode = "day") {
                 telegraf_1.Markup.button.callback("🏠", "this_week"),
                 telegraf_1.Markup.button.callback("➡️", "next_week"),
             ],
-            [telegraf_1.Markup.button.callback("📅 По дням", "today")],
+            [
+                telegraf_1.Markup.button.callback("📅 По дням", "today"),
+                telegraf_1.Markup.button.callback("📋 Экзамены", "exams"),
+            ],
         ]);
     }
+}
+function examsKeyboard() {
+    return telegraf_1.Markup.inlineKeyboard([
+        [
+            telegraf_1.Markup.button.callback("📅 По дням", "today"),
+            telegraf_1.Markup.button.callback("📅 По неделям", "week"),
+        ],
+    ]);
 }
 function getMondayOfWeek(date) {
     const d = new Date(date);
@@ -151,7 +165,7 @@ async function sendWeekSchedule(ctx, userId, weekStart) {
         }
     }
     catch (err) {
-        console.error("Ошибка in sendWeekSchedule:", err);
+        console.error("Ошибка в sendWeekSchedule:", err);
         await ctx.reply((0, formatter_1.formatError)(err), { parse_mode: "MarkdownV2" });
     }
 }
@@ -354,6 +368,38 @@ bot.action("this_week", async (ctx) => {
     const today = new Date();
     await (0, storage_1.updateDate)(userId, today);
     await sendWeekSchedule(ctx, userId, getMondayOfWeek(today));
+});
+bot.action("exams", async (ctx) => {
+    await ctx.answerCbQuery();
+    const userId = ctx.from.id;
+    await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
+    const state = await (0, storage_1.getUser)(userId);
+    if (!state)
+        return ctx.reply("Сначала введите группу.");
+    try {
+        try {
+            await ctx.editMessageText("⏳ Загружаю расписание сессии...");
+        }
+        catch { }
+        const exams = await (0, api_1.getExamSchedule)(state.group);
+        const text = (0, formatter_1.formatExamsSchedule)(state.group, exams);
+        try {
+            await ctx.editMessageText(text, {
+                parse_mode: "MarkdownV2",
+                ...examsKeyboard(),
+            });
+        }
+        catch {
+            await ctx.reply(text, {
+                parse_mode: "MarkdownV2",
+                ...examsKeyboard(),
+            });
+        }
+    }
+    catch (err) {
+        console.error("Ошибка при обработке экшена exams:", err);
+        await ctx.reply("❌ Не удалось загрузить расписание сессии.");
+    }
 });
 bot.launch({ dropPendingUpdates: true });
 console.log("🚀 Бот запущен!!");

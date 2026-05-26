@@ -1,7 +1,8 @@
 import * as cheerio from "cheerio";
 import nodeFetch from "node-fetch";
 import { createClient } from "@supabase/supabase-js";
-import { Lesson } from "./types";
+import { Lesson, ExamEntry } from "./types";
+import type { Element } from "domhandler";
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -126,7 +127,6 @@ function objectToMap(obj: Record<string, Lesson[]>): Map<number, Lesson[]> {
 
 const TTL_HOURS = 6;
 
-// Читает из БД — если нет возвращает null
 async function readFromDB(
   group: string,
   weekNum: number,
@@ -145,7 +145,7 @@ async function readFromDB(
   return { data: objectToMap(row.data), ageHours };
 }
 
-// Сохраняет или обновляет запись в БД
+
 async function saveToDB(
   group: string,
   weekNum: number,
@@ -156,7 +156,6 @@ async function saveToDB(
 
   if (existing) {
     if (lessonsEqual(fresh, existing)) {
-      // Данные не изменились — просто продлеваем TTL
       await supabase
         .from("schedules")
         .update({ updated_at: now })
@@ -164,7 +163,6 @@ async function saveToDB(
         .eq("week_number", weekNum);
       console.log(`БД: TTL продлён — ${group} неделя ${weekNum}`);
     } else {
-      // Данные изменились — перезаписываем
       await supabase
         .from("schedules")
         .update({ data: mapToObject(fresh), updated_at: now })
@@ -183,7 +181,6 @@ async function saveToDB(
   }
 }
 
-// Фоновое обновление — не блокирует ответ пользователю
 async function refreshInBackground(
   group: string,
   weekNum: number,
@@ -199,7 +196,6 @@ async function refreshInBackground(
   }
 }
 
-// Основная функция получения недели
 async function getWeekData(
   group: string,
   weekNum: number,
@@ -212,23 +208,19 @@ async function getWeekData(
     );
 
     if (cached.ageHours >= TTL_HOURS) {
-      // Данные устарели — отдаём что есть и обновляем фоново
       console.log(`Фоновое обновление запущено — ${group} неделя ${weekNum}`);
       refreshInBackground(group, weekNum, cached.data);
     }
 
-    // В любом случае отдаём из БД мгновенно
     return cached.data;
   }
 
-  // В БД нет — идём на МАИ и ждём
   console.log(`Загрузка с МАИ: ${group} неделя ${weekNum}`);
   const fresh = await fetchFromMAI(group, weekNum);
   await saveToDB(group, weekNum, fresh);
   return fresh;
 }
 
-// Предзагрузка нескольких недель сразу — для вызова после ввода группы
 export async function prefetchWeeksForGroup(
   group: string,
   currentWeek: number,
@@ -245,15 +237,13 @@ export async function prefetchWeeksForGroup(
     weeks.map(async (weekNum) => {
       const cached = await readFromDB(group, weekNum);
       if (!cached) {
-        // Нет в БД — загружаем и сохраняем
         const fresh = await fetchFromMAI(group, weekNum);
         await saveToDB(group, weekNum, fresh);
       } else if (cached.ageHours >= TTL_HOURS) {
-        // Есть но устарело — обновляем
         const fresh = await fetchFromMAI(group, weekNum);
         await saveToDB(group, weekNum, fresh, cached.data);
       }
-      // Если свежее — ничего не делаем
+
     }),
   );
 }
@@ -384,4 +374,81 @@ function getMockSchedule(group: string, date: Date): Lesson[] {
       room: "В-312",
     },
   ];
+}
+export async function getExamSchedule(group: string): Promise<ExamEntry[]> {
+  try {
+    const sessionCookie = await getSession();
+    const url = `https://mai.ru/education/studies/schedule/index.php?group=${encodeURIComponent(group)}`;
+
+    const response = await nodeFetch(url, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+        Cookie: sessionCookie,
+      },
+    });
+
+    const html = await response.text();
+    const $ = cheerio.load(html);
+    const exams: ExamEntry[] = [];
+
+    let $sessionContainer = $("#sc-tab-2");
+    if ($sessionContainer.length === 0) {
+
+      const tabId = ($(".nav-tabs .nav-link") as cheerio.Cheerio<Element>)
+        .filter((_, el) => $(el).text().toLowerCase().includes("сесси"))
+        .attr("href");
+      if (tabId) {
+        $sessionContainer = $(tabId) as cheerio.Cheerio<Element>;
+      }
+    }
+
+    const $target =
+      $sessionContainer.length > 0 ? $sessionContainer : $("body");
+
+    $target.find(".sc-day").each((_, dayEl) => {
+      const $day = $(dayEl);
+      const dateStr = $day
+        .find(".sc-day-header")
+        .text()
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if ($sessionContainer.length === 0 && !/\d/.test(dateStr)) {
+        return;
+      }
+
+      $day.find(".sc-item").each((_, lessonEl) => {
+        const $lesson = $(lessonEl);
+
+        const time = $lesson.find(".sc-item-time").text().trim();
+        const subject = $lesson.find(".sc-item-title").text().trim();
+        const type = $lesson.find(".sc-item-type").text().trim();
+        const teacher =
+          $lesson.find(".list-inline-item a").first().text().trim() || "";
+
+        let room = "";
+        $lesson.find(".list-inline-item").each((_, li) => {
+          const $li = $(li);
+          if ($li.find(".fa-map-marker-alt").length > 0) {
+            room = $li.text().trim();
+          }
+        });
+
+        exams.push({
+          date: dateStr,
+          subject,
+          teacher,
+          time,
+          type,
+          room,
+        });
+      });
+    });
+
+    return exams;
+  } catch (err) {
+    console.error("Ошибка в getExamSchedule:", err);
+    return [];
+  }
 }

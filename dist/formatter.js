@@ -4,6 +4,7 @@ exports.escapeMarkdown = escapeMarkdown;
 exports.formatDaySchedule = formatDaySchedule;
 exports.formatWeekSchedule = formatWeekSchedule;
 exports.formatError = formatError;
+exports.formatExamsSchedule = formatExamsSchedule;
 const DAY_NAMES_SHORT = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 function escapeMarkdown(text) {
     if (!text)
@@ -70,10 +71,45 @@ function formatError(error) {
         if (error.message === "GROUP_NOT_FOUND") {
             return "❌ Группа не найдена\\. Проверьте правильность ввода\\.\nПример: М8О\\-103БВ\\-25";
         }
-        // Твой новый текст
         if (error.message === "MAI_SITE_TIMEOUT") {
             return "⚠️ Не удалось достучаться до сайта МАИ, вероятно он сломался\\. Такое нередко бывает\\( Скоро эта проблема будет исправлена на уровне бота";
         }
     }
     return "⚠️ Не удалось загрузить расписание\\. Попробуйте позже\\.";
+}
+function formatExamsSchedule(group, exams) {
+    const lines = [];
+    lines.push(escapeMarkdown(`📅 Сессия и экзамены — ${group}`));
+    lines.push("");
+    if (exams.length === 0) {
+        lines.push("📭 _Расписание экзаменов пока не найдено или ещё не опубликовано\\._");
+        return lines.join("\n");
+    }
+    const grouped = new Map();
+    exams.forEach((e) => {
+        if (!grouped.has(e.date))
+            grouped.set(e.date, []);
+        grouped.get(e.date).push(e);
+    });
+    grouped.forEach((dayExams, dateStr) => {
+        lines.push(`>*${escapeMarkdown(dateStr)}*`);
+        dayExams.forEach((exam) => {
+            const cleanSubject = exam.subject
+                .replace(/\n/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+            const typeAndTime = `${exam.time} ~ ${exam.type}`;
+            lines.push(`>${escapeMarkdown(typeAndTime)}`);
+            lines.push(`>${escapeMarkdown(cleanSubject)}`);
+            if (exam.teacher && exam.teacher.trim() !== "") {
+                lines.push(`>👨‍🏫 ${escapeMarkdown(exam.teacher.trim())}`);
+            }
+            if (exam.room && exam.room.trim() !== "") {
+                lines.push(`>🚪 ${escapeMarkdown(exam.room.trim())}`);
+            }
+            lines.push(`>`);
+        });
+        lines.push("");
+    });
+    return lines.join("\n").trim();
 }
