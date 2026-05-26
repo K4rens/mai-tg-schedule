@@ -126,10 +126,10 @@ export function formatExamsSchedule(group: string, exams: any[]): string {
       lines.push(`>${escapeMarkdown(cleanSubject)}`);
 
       if (exam.teacher) {
-        lines.push(`>👤 ${escapeMarkdown(exam.teacher)}`);
+        lines.push(`>${escapeMarkdown(exam.teacher)}`);
       }
       if (exam.room) {
-        lines.push(`>📍 ${escapeMarkdown(exam.room)}`);
+        lines.push(`>${escapeMarkdown(exam.room)}`);
       }
 
       if (index < dayExams.length - 1) {
@@ -137,7 +137,6 @@ export function formatExamsSchedule(group: string, exams: any[]): string {
       }
     });
 
-    lines.push("");
   });
 
   return lines.join("\n");

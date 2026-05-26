@@ -98,16 +98,15 @@ function formatExamsSchedule(group, exams) {
             lines.push(`>${escapeMarkdown(typeAndTime)}`);
             lines.push(`>${escapeMarkdown(cleanSubject)}`);
             if (exam.teacher) {
-                lines.push(`>👤 ${escapeMarkdown(exam.teacher)}`);
+                lines.push(`>${escapeMarkdown(exam.teacher)}`);
             }
             if (exam.room) {
-                lines.push(`>📍 ${escapeMarkdown(exam.room)}`);
+                lines.push(`>${escapeMarkdown(exam.room)}`);
             }
             if (index < dayExams.length - 1) {
                 lines.push(`>`);
             }
         });
-        lines.push("");
     });
     return lines.join("\n");
 }
