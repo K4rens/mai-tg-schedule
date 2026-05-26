@@ -131,7 +131,6 @@ export function formatExamsSchedule(group: string, exams: any[]): string {
       if (exam.room && exam.room.trim() !== "") {
         lines.push(`>${escapeMarkdown(exam.room.trim())}`);
       }
-      lines.push(`>`);
     });
     lines.push("");
   });

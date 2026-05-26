@@ -107,7 +107,6 @@ function formatExamsSchedule(group, exams) {
             if (exam.room && exam.room.trim() !== "") {
                 lines.push(`>${escapeMarkdown(exam.room.trim())}`);
             }
-            lines.push(`>`);
         });
         lines.push("");
     });
