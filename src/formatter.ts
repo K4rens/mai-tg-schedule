@@ -137,6 +137,7 @@ export function formatExamsSchedule(group: string, exams: any[]): string {
       }
     });
 
+    lines.push("");
   });
 
   return lines.join("\n");

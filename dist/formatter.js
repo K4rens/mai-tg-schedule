@@ -107,6 +107,7 @@ function formatExamsSchedule(group, exams) {
                 lines.push(`>`);
             }
         });
+        lines.push("");
     });
     return lines.join("\n");
 }
