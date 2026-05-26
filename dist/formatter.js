@@ -38,6 +38,7 @@ function formatDayBlock(date, lessons) {
         }
         const timeRoomType = `${lesson.time} ${lesson.room} ${lesson.type}`;
         lines.push(`>${escape(timeRoomType)}`);
+        lines.push(`>`);
     });
     return lines.join("\n");
 }
