@@ -70,7 +70,6 @@ export function formatWeekSchedule(
 ): string {
   const lines: string[] = [];
   lines.push(escape(`📅 Расписание — ${group}`));
-  lines.push(escape(`Неделя ${weekNumber}`));
   lines.push("");
 
   weekData.forEach(({ date, lessons }) => {
