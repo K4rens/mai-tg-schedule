@@ -7,13 +7,14 @@ import {
   getWeekNumber,
   prefetchWeeksForGroup,
   getExamSchedule,
+  forceUpdateExams, // добавлен импорт
 } from "./api";
 import {
   formatDaySchedule,
   formatWeekSchedule,
   formatError,
   formatExamsSchedule,
-  escapeMarkdown
+  escapeMarkdown,
 } from "./formatter";
 import {
   getUser,
@@ -285,6 +286,14 @@ bot.on("text", async (ctx) => {
 
   const normalizedGroup = normalizeGroupName(rawText);
   await setUser(userId, normalizedGroup, new Date());
+
+  forceUpdateExams(normalizedGroup).catch((err) =>
+    console.error(
+      `Ошибка фонового обновления экзаменов для ${normalizedGroup}:`,
+      err,
+    ),
+  );
+
   await ctx.reply(
     `✅ Группа ${normalizedGroup} сохранена. Загружаю расписание...`,
   );
@@ -405,7 +414,7 @@ bot.action("exams", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   await incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name);
-  
+
   const state = await getUser(userId);
   if (!state) return ctx.reply("Сначала введите группу.");
 
@@ -413,7 +422,7 @@ bot.action("exams", async (ctx) => {
     await ctx.editMessageText("⏳ Загружаю расписание сессии...");
   } catch {}
 
-  const exams = await getExamSchedule(state.group); // Теперь качает из базы/фоново
+  const exams = await getExamSchedule(state.group); // Берёт из БД или обновляет фоном
   const text = formatExamsSchedule(state.group, exams);
 
   try {

@@ -251,6 +251,7 @@ bot.on("text", async (ctx) => {
     }
     const normalizedGroup = normalizeGroupName(rawText);
     await (0, storage_1.setUser)(userId, normalizedGroup, new Date());
+    (0, api_1.forceUpdateExams)(normalizedGroup).catch((err) => console.error(`Ошибка фонового обновления экзаменов для ${normalizedGroup}:`, err));
     await ctx.reply(`✅ Группа ${normalizedGroup} сохранена. Загружаю расписание...`);
     const currentWeek = (0, api_1.getWeekNumber)(new Date());
     (0, api_1.prefetchWeeksForGroup)(normalizedGroup, currentWeek, 3).catch(() => { });
@@ -376,7 +377,7 @@ bot.action("exams", async (ctx) => {
         await ctx.editMessageText("⏳ Загружаю расписание сессии...");
     }
     catch { }
-    const exams = await (0, api_1.getExamSchedule)(state.group); // Теперь качает из базы/фоново
+    const exams = await (0, api_1.getExamSchedule)(state.group); // Берёт из БД или обновляет фоном
     const text = (0, formatter_1.formatExamsSchedule)(state.group, exams);
     try {
         await ctx.editMessageText(text, {

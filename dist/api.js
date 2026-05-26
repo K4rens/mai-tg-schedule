@@ -333,58 +333,70 @@ function getSessionWeeks(currentDate = new Date()) {
     }
     return weeks;
 }
+const updatingExams = new Map();
 async function forceUpdateExams(group) {
-    const sessionWeeks = getSessionWeeks();
-    const allExams = [];
-    for (const weekDate of sessionWeeks) {
-        const weekNum = getWeekNumber(weekDate);
-        try {
-            const weekSchedule = await fetchFromMAI(group, weekNum);
-            for (const [dayOfWeek, lessons] of weekSchedule.entries()) {
-                const examsOnly = lessons.filter((lesson) => {
-                    const t = lesson.type.toUpperCase();
-                    const s = lesson.subject.toUpperCase();
-                    return (t.includes("ЭКЗ") ||
-                        t.includes("КОНС") ||
-                        t.includes("ЗАЧ") ||
-                        s.includes("ЭКЗАМЕН"));
-                });
-                if (examsOnly.length > 0) {
-                    const examDate = new Date(weekDate);
-                    const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-                    examDate.setDate(weekDate.getDate() + diff);
-                    const dayNames = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
-                    const d = String(examDate.getDate()).padStart(2, "0");
-                    const m = String(examDate.getMonth() + 1).padStart(2, "0");
-                    const dateStr = `${dayNames[examDate.getDay()]} ~ ${d}.${m}`;
-                    for (const exam of examsOnly) {
-                        allExams.push({
-                            date: dateStr,
-                            subject: exam.subject,
-                            teacher: exam.teacher,
-                            time: exam.time,
-                            type: exam.type,
-                            room: exam.room,
-                        });
+    if (updatingExams.has(group)) {
+        return updatingExams.get(group);
+    }
+    const promise = (async () => {
+        const sessionWeeks = getSessionWeeks();
+        const allExams = [];
+        for (const weekDate of sessionWeeks) {
+            const weekNum = getWeekNumber(weekDate);
+            try {
+                const weekSchedule = await fetchFromMAI(group, weekNum);
+                for (const [dayOfWeek, lessons] of weekSchedule.entries()) {
+                    const examsOnly = lessons.filter((lesson) => {
+                        const t = lesson.type.toUpperCase();
+                        const s = lesson.subject.toUpperCase();
+                        return (t.includes("ЭКЗ") ||
+                            t.includes("КОНС") ||
+                            t.includes("ЗАЧ") ||
+                            s.includes("ЭКЗАМЕН"));
+                    });
+                    if (examsOnly.length > 0) {
+                        const examDate = new Date(weekDate);
+                        const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+                        examDate.setDate(weekDate.getDate() + diff);
+                        const dayNames = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+                        const d = String(examDate.getDate()).padStart(2, "0");
+                        const m = String(examDate.getMonth() + 1).padStart(2, "0");
+                        const dateStr = `${dayNames[examDate.getDay()]} ~ ${d}.${m}`;
+                        for (const exam of examsOnly) {
+                            allExams.push({
+                                date: dateStr,
+                                subject: exam.subject,
+                                teacher: exam.teacher,
+                                time: exam.time,
+                                type: exam.type,
+                                room: exam.room,
+                            });
+                        }
                     }
                 }
             }
+            catch (err) {
+                console.log(`Неделя ${weekNum} для группы ${group} недоступна, пропускаем...`);
+                continue;
+            }
         }
-        catch (err) {
-            console.log(`Неделя ${weekNum} для группы ${group} недоступна, пропускаем...`);
-            continue;
+        await supabase.from("exams").delete().eq("group_name", group);
+        if (allExams.length > 0) {
+            const inserts = allExams.map((e) => ({ group_name: group, ...e }));
+            await supabase.from("exams").insert(inserts);
         }
+        await supabase
+            .from("exam_cache_meta")
+            .upsert({ group_name: group, updated_at: new Date().toISOString() }, { onConflict: "group_name" });
+        return allExams;
+    })();
+    updatingExams.set(group, promise);
+    try {
+        return await promise;
     }
-    await supabase.from("exams").delete().eq("group_name", group);
-    if (allExams.length > 0) {
-        const inserts = allExams.map((e) => ({ group_name: group, ...e }));
-        await supabase.from("exams").insert(inserts);
+    finally {
+        updatingExams.delete(group);
     }
-    await supabase.from("exam_cache_meta").upsert({
-        group_name: group,
-        updated_at: new Date().toISOString(),
-    }, { onConflict: "group_name" });
-    return allExams;
 }
 async function getExamSchedule(group) {
     try {
@@ -400,7 +412,7 @@ async function getExamSchedule(group) {
         else {
             const age = Date.now() - new Date(meta.updated_at).getTime();
             if (age > 24 * 60 * 60 * 1000)
-                needUpdate = true; // старше 24 часов
+                needUpdate = true;
         }
         if (needUpdate) {
             if (!meta) {
