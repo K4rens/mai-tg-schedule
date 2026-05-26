@@ -6,23 +6,69 @@ const supabase = createClient(
   process.env.SUPABASE_KEY!,
 );
 
-const store = new Map<number, UserState>();
+export async function getUser(userId: number): Promise<UserState | undefined> {
+  try {
+    const { data, error } = await supabase
+      .from("users")
+      .select("selected_group, current_date")
+      .eq("user_id", userId)
+      .single();
 
-export function getUser(userId: number): UserState | undefined {
-  return store.get(userId);
+    if (error || !data || !data.selected_group) return undefined;
+
+    return {
+      group: data.selected_group,
+      currentDate: new Date(data.current_date),
+    };
+  } catch (err) {
+    console.error("Ошибка при получении юзера из БД:", err);
+    return undefined;
+  }
 }
 
-export function setUser(userId: number, group: string, date: Date): void {
-  store.set(userId, { group, currentDate: new Date(date) });
+export async function setUser(
+  userId: number,
+  group: string,
+  date: Date,
+): Promise<void> {
+  try {
+    await supabase.from("users").upsert(
+      {
+        user_id: userId,
+        selected_group: group,
+        current_date: date.toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+  } catch (err) {
+    console.error("Ошибка при сохранении юзера в БД:", err);
+  }
 }
 
-export function updateDate(userId: number, date: Date): void {
-  const state = store.get(userId);
-  if (state) state.currentDate = new Date(date);
+export async function updateDate(userId: number, date: Date): Promise<void> {
+  try {
+    await supabase
+      .from("users")
+      .update({
+        current_date: date.toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+  } catch (err) {
+    console.error("Ошибка при обновлении даты в БД:", err);
+  }
 }
 
-export function deleteUser(userId: number): void {
-  store.delete(userId);
+export async function deleteUser(userId: number): Promise<void> {
+  try {
+    await supabase
+      .from("users")
+      .update({ selected_group: null })
+      .eq("user_id", userId);
+  } catch (err) {
+    console.error("Ошибка при удалении юзера:", err);
+  }
 }
 
 export async function incrementUserStats(

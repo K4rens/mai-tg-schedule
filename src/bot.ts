@@ -15,7 +15,7 @@ import {
   incrementUserStats,
   getStatsList,
   updateLastStatsCounts,
-  getAllUserIds, 
+  getAllUserIds,
 } from "./storage";
 import { Lesson } from "./types";
 
@@ -87,7 +87,7 @@ function getMondayOfWeek(date: Date): Date {
 }
 
 async function sendDaySchedule(ctx: Context, userId: number): Promise<void> {
-  const state = getUser(userId);
+  const state = await getUser(userId);
   if (!state) {
     await ctx.reply("Введите вашу группу. Напишите /start");
     return;
@@ -107,7 +107,7 @@ async function sendWeekSchedule(
   userId: number,
   weekStart: Date,
 ): Promise<void> {
-  const state = getUser(userId);
+  const state = await getUser(userId);
   if (!state) {
     await ctx.reply("Введите вашу группу. Напишите /start");
     return;
@@ -142,8 +142,6 @@ async function sendWeekSchedule(
     await ctx.reply(formatError(err), { parse_mode: "MarkdownV2" });
   }
 }
-
-// --- Команды ---
 
 bot.start(async (ctx) => {
   await incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
@@ -224,15 +222,15 @@ bot.command("alert", async (ctx) => {
 
 bot.command("today", async (ctx) => {
   await incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
-  const state = getUser(ctx.from.id);
+  const state = await getUser(ctx.from.id);
   if (!state) return ctx.reply("Сначала введите группу.");
-  updateDate(ctx.from.id, new Date());
+  await updateDate(ctx.from.id, new Date());
   await sendDaySchedule(ctx, ctx.from.id);
 });
 
 bot.command("week", async (ctx) => {
   await incrementUserStats(ctx.from.id, ctx.from.username, ctx.from.first_name);
-  const state = getUser(ctx.from.id);
+  const state = await getUser(ctx.from.id);
   if (!state) return ctx.reply("Сначала введите группу.");
   const monday = getMondayOfWeek(new Date());
   await sendWeekSchedule(ctx, ctx.from.id, monday);
@@ -251,7 +249,7 @@ bot.on("text", async (ctx) => {
   }
 
   const normalizedGroup = normalizeGroupName(rawText);
-  setUser(userId, normalizedGroup, new Date());
+  await setUser(userId, normalizedGroup, new Date());
   await ctx.reply(
     `✅ Группа ${normalizedGroup} сохранена. Загружаю расписание...`,
   );
@@ -262,16 +260,15 @@ bot.on("text", async (ctx) => {
   await sendDaySchedule(ctx, userId);
 });
 
-
 bot.action("prev_day", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-  const state = getUser(userId);
+  const state = await getUser(userId);
   if (!state) return;
   const newDate = new Date(state.currentDate);
   newDate.setDate(newDate.getDate() - 1);
-  updateDate(userId, newDate);
+  await updateDate(userId, newDate);
   try {
     const lessons = await getSchedule(state.group, newDate);
     const text = formatDaySchedule(state.group, newDate, lessons);
@@ -288,11 +285,11 @@ bot.action("next_day", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-  const state = getUser(userId);
+  const state = await getUser(userId);
   if (!state) return;
   const newDate = new Date(state.currentDate);
   newDate.setDate(newDate.getDate() + 1);
-  updateDate(userId, newDate);
+  await updateDate(userId, newDate);
   try {
     const lessons = await getSchedule(state.group, newDate);
     const text = formatDaySchedule(state.group, newDate, lessons);
@@ -309,10 +306,10 @@ bot.action("today", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-  const state = getUser(userId);
+  const state = await getUser(userId);
   if (!state) return;
   const today = new Date();
-  updateDate(userId, today);
+  await updateDate(userId, today);
   try {
     const lessons = await getSchedule(state.group, today);
     const text = formatDaySchedule(state.group, today, lessons);
@@ -329,7 +326,7 @@ bot.action("week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-  const state = getUser(userId);
+  const state = await getUser(userId);
   if (!state) return;
   await sendWeekSchedule(ctx, userId, getMondayOfWeek(state.currentDate));
 });
@@ -338,11 +335,11 @@ bot.action("prev_week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-  const state = getUser(userId);
+  const state = await getUser(userId);
   if (!state) return;
   const monday = getMondayOfWeek(state.currentDate);
   monday.setDate(monday.getDate() - 7);
-  updateDate(userId, monday);
+  await updateDate(userId, monday);
   await sendWeekSchedule(ctx, userId, monday);
 });
 
@@ -350,14 +347,13 @@ bot.action("next_week", async (ctx) => {
   await ctx.answerCbQuery();
   const userId = ctx.from!.id;
   await incrementUserStats(userId, ctx.from.username, ctx.from.first_name);
-  const state = getUser(userId);
+  const state = await getUser(userId);
   if (!state) return;
   const monday = getMondayOfWeek(state.currentDate);
   monday.setDate(monday.getDate() + 7);
-  updateDate(userId, monday);
+  await updateDate(userId, monday);
   await sendWeekSchedule(ctx, userId, monday);
 });
-
 
 bot.launch({ dropPendingUpdates: true });
 console.log("🚀 Бот запущен!!");

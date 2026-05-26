@@ -10,20 +10,62 @@ exports.updateLastStatsCounts = updateLastStatsCounts;
 exports.getAllUserIds = getAllUserIds;
 const supabase_js_1 = require("@supabase/supabase-js");
 const supabase = (0, supabase_js_1.createClient)(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
-const store = new Map();
-function getUser(userId) {
-    return store.get(userId);
+async function getUser(userId) {
+    try {
+        const { data, error } = await supabase
+            .from("users")
+            .select("selected_group, current_date")
+            .eq("user_id", userId)
+            .single();
+        if (error || !data || !data.selected_group)
+            return undefined;
+        return {
+            group: data.selected_group,
+            currentDate: new Date(data.current_date),
+        };
+    }
+    catch (err) {
+        console.error("Ошибка при получении юзера из БД:", err);
+        return undefined;
+    }
 }
-function setUser(userId, group, date) {
-    store.set(userId, { group, currentDate: new Date(date) });
+async function setUser(userId, group, date) {
+    try {
+        await supabase.from("users").upsert({
+            user_id: userId,
+            selected_group: group,
+            current_date: date.toISOString(),
+            updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
+    }
+    catch (err) {
+        console.error("Ошибка при сохранении юзера в БД:", err);
+    }
 }
-function updateDate(userId, date) {
-    const state = store.get(userId);
-    if (state)
-        state.currentDate = new Date(date);
+async function updateDate(userId, date) {
+    try {
+        await supabase
+            .from("users")
+            .update({
+            current_date: date.toISOString(),
+            updated_at: new Date().toISOString(),
+        })
+            .eq("user_id", userId);
+    }
+    catch (err) {
+        console.error("Ошибка при обновлении даты в БД:", err);
+    }
 }
-function deleteUser(userId) {
-    store.delete(userId);
+async function deleteUser(userId) {
+    try {
+        await supabase
+            .from("users")
+            .update({ selected_group: null })
+            .eq("user_id", userId);
+    }
+    catch (err) {
+        console.error("Ошибка при удалении юзера:", err);
+    }
 }
 async function incrementUserStats(userId, username, firstName) {
     try {
