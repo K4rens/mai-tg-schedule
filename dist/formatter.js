@@ -34,13 +34,10 @@ function formatDayBlock(date, lessons) {
                 .replace(/\n/g, " ")
                 .replace(/\s+/g, " ")
                 .trim();
-            lines.push(`>👤 ${escape(cleanTeacher)}`);
+            lines.push(`>${escape(cleanTeacher)}`);
         }
         const timeRoomType = `${lesson.time} ~ ${lesson.room} ~ ${lesson.type}`;
         lines.push(`>${escape(timeRoomType)}`);
-        if (index < lessons.length - 1) {
-            lines.push(`>`);
-        }
     });
     return lines.join("\n");
 }
