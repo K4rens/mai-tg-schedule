@@ -126,10 +126,10 @@ export function formatExamsSchedule(group: string, exams: any[]): string {
       lines.push(`>${escapeMarkdown(cleanSubject)}`);
 
       if (exam.teacher && exam.teacher.trim() !== "") {
-        lines.push(`>👨‍🏫 ${escapeMarkdown(exam.teacher.trim())}`);
+        lines.push(`> ${escapeMarkdown(exam.teacher.trim())}`);
       }
       if (exam.room && exam.room.trim() !== "") {
-        lines.push(`>🚪 ${escapeMarkdown(exam.room.trim())}`);
+        lines.push(`> ${escapeMarkdown(exam.room.trim())}`);
       }
       lines.push(`>`);
     });
