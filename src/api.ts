@@ -374,35 +374,49 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
   for (const weekDate of sessionWeeks) {
     const weekNum = getWeekNumber(weekDate);
 
-    const weekSchedule = await getWeekData(group, weekNum);
+    try {
+      const weekSchedule = await fetchFromMAI(group, weekNum);
 
-    for (const [dayOfWeek, lessons] of weekSchedule.entries()) {
-      const examsOnly = lessons.filter((lesson) => {
-        const t = lesson.type.toUpperCase();
-        return t.includes("ЭКЗ") || t.includes("КОНС") || t.includes("ЗАЧ");
-      });
+      for (const [dayOfWeek, lessons] of weekSchedule.entries()) {
+        const examsOnly = lessons.filter((lesson) => {
+          const t = lesson.type.toUpperCase();
+          const s = lesson.subject.toUpperCase();
+          return (
+            t.includes("ЭКЗ") ||
+            t.includes("КОНС") ||
+            t.includes("ЗАЧ") ||
+            s.includes("ЭКЗАМЕН")
+          );
+        });
 
-      if (examsOnly.length > 0) {
-        const examDate = new Date(weekDate);
-        const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-        examDate.setDate(weekDate.getDate() + diff);
+        if (examsOnly.length > 0) {
+          const examDate = new Date(weekDate);
+          const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+          examDate.setDate(weekDate.getDate() + diff);
 
-        const dayNames = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
-        const d = String(examDate.getDate()).padStart(2, "0");
-        const m = String(examDate.getMonth() + 1).padStart(2, "0");
-        const dateStr = `${dayNames[examDate.getDay()]} ~ ${d}.${m}`;
+          const dayNames = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+          const d = String(examDate.getDate()).padStart(2, "0");
+          const m = String(examDate.getMonth() + 1).padStart(2, "0");
+          const dateStr = `${dayNames[examDate.getDay()]} ~ ${d}.${m}`;
 
-        for (const exam of examsOnly) {
-          allExams.push({
-            date: dateStr,
-            subject: exam.subject,
-            teacher: exam.teacher,
-            time: exam.time,
-            type: exam.type,
-            room: exam.room,
-          });
+          for (const exam of examsOnly) {
+            allExams.push({
+              date: dateStr,
+              subject: exam.subject,
+              teacher: exam.teacher,
+              time: exam.time,
+              type: exam.type,
+              room: exam.room,
+            });
+          }
         }
       }
+    } catch (err) {
+
+      console.log(
+        `Неделя ${weekNum} для группы ${group} недоступна, пропускаем...`,
+      );
+      continue;
     }
   }
 
