@@ -85,6 +85,7 @@ function navKeyboard(mode = "day") {
         return telegraf_1.Markup.inlineKeyboard([
             [
                 telegraf_1.Markup.button.callback("⬅️", "prev_week"),
+                telegraf_1.Markup.button.callback("🏠", "this_week"),
                 telegraf_1.Markup.button.callback("➡️", "next_week"),
             ],
             [telegraf_1.Markup.button.callback("📅 По дням", "today")],
@@ -150,7 +151,7 @@ async function sendWeekSchedule(ctx, userId, weekStart) {
         }
     }
     catch (err) {
-        console.error("Ошибка в sendWeekSchedule:", err);
+        console.error("Ошибка in sendWeekSchedule:", err);
         await ctx.reply((0, formatter_1.formatError)(err), { parse_mode: "MarkdownV2" });
     }
 }
@@ -179,7 +180,9 @@ bot.command("stats", async (ctx) => {
 bot.command("alert", async (ctx) => {
     if (ctx.from.id !== ADMIN_ID)
         return;
-    const message = ctx.message.text.replace(/^\/alert\s*/, "").trim();
+    // @ts-ignore
+    const textMsg = ctx.message?.text || "";
+    const message = textMsg.replace(/^\/alert\s*/, "").trim();
     if (!message) {
         return ctx.reply("❌ Напиши текст после /alert\nПример: /alert Бот обновился!");
     }
@@ -228,7 +231,8 @@ bot.command("week", async (ctx) => {
 bot.on("text", async (ctx) => {
     const userId = ctx.from.id;
     await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
-    const rawText = ctx.message.text.trim();
+    // @ts-ignore
+    const rawText = (ctx.message?.text || "").trim();
     if (rawText.startsWith("/"))
         return;
     if (!GROUP_REGEX.test(rawText)) {
@@ -339,6 +343,17 @@ bot.action("next_week", async (ctx) => {
     monday.setDate(monday.getDate() + 7);
     await (0, storage_1.updateDate)(userId, monday);
     await sendWeekSchedule(ctx, userId, monday);
+});
+bot.action("this_week", async (ctx) => {
+    await ctx.answerCbQuery();
+    const userId = ctx.from.id;
+    await (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name);
+    const state = await (0, storage_1.getUser)(userId);
+    if (!state)
+        return;
+    const today = new Date();
+    await (0, storage_1.updateDate)(userId, today);
+    await sendWeekSchedule(ctx, userId, getMondayOfWeek(today));
 });
 bot.launch({ dropPendingUpdates: true });
 console.log("🚀 Бот запущен!!");
