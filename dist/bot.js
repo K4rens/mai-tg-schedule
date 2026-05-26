@@ -133,20 +133,20 @@ async function sendWeekSchedule(ctx, userId, weekStart) {
         return;
     }
     try {
-        const weekData = new Map();
+        const weekData = [];
         for (let i = 0; i < 7; i++) {
             const d = new Date(weekStart);
             d.setDate(d.getDate() + i);
-            const dayOfWeek = d.getDay();
             try {
                 const lessons = await (0, api_1.getSchedule)(state.group, d);
-                weekData.set(dayOfWeek, lessons);
+                weekData.push({ date: d, lessons });
             }
             catch {
-                weekData.set(dayOfWeek, []);
+                weekData.push({ date: d, lessons: [] });
             }
         }
-        const text = (0, formatter_1.formatWeekSchedule)(state.group, weekStart, weekData);
+        const weekNum = (0, api_1.getWeekNumber)(weekStart);
+        const text = (0, formatter_1.formatWeekSchedule)(state.group, weekStart, weekData, weekNum);
         try {
             await ctx.editMessageText(text, {
                 parse_mode: "MarkdownV2",

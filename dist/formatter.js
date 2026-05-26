@@ -34,10 +34,10 @@ function formatDayBlock(date, lessons) {
                 .replace(/\n/g, " ")
                 .replace(/\s+/g, " ")
                 .trim();
-            lines.push(`>${escape(cleanTeacher)}`);
+            lines.push(`>👤 ${escape(cleanTeacher)}`);
         }
-        const timeLine = `${lesson.time}  ${lesson.type || ""}  ${lesson.room || ""}`.trim();
-        lines.push(`>${escape(timeLine)}`);
+        const timeRoomType = `${lesson.time} ~ ${lesson.room} ~ ${lesson.type}`;
+        lines.push(`>${escape(timeRoomType)}`);
         if (index < lessons.length - 1) {
             lines.push(`>`);
         }
@@ -46,32 +46,28 @@ function formatDayBlock(date, lessons) {
 }
 function formatDaySchedule(group, date, lessons) {
     const lines = [];
-    lines.push(escape(`📚 ${group}`));
+    lines.push(escape(`📅 Расписание — ${group}`));
     lines.push("");
     lines.push(formatDayBlock(date, lessons));
     return lines.join("\n");
 }
-function formatWeekSchedule(group, weekStart, weekData) {
+function formatWeekSchedule(group, startDate, weekData, weekNumber) {
     const lines = [];
-    lines.push(escape(`📚 ${group}`));
+    lines.push(escape(`📅 Расписание — ${group}`));
+    lines.push(escape(`Неделя ${weekNumber}`));
     lines.push("");
-    const order = [1, 2, 3, 4, 5, 6, 0];
-    for (const dayOfWeek of order) {
-        const date = new Date(weekStart);
-        const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-        date.setDate(weekStart.getDate() + diff);
-        const lessons = weekData.get(dayOfWeek) ?? [];
+    weekData.forEach(({ date, lessons }) => {
         lines.push(formatDayBlock(date, lessons));
         lines.push("");
-    }
+    });
     return lines.join("\n").trim();
 }
 function formatError(error) {
     if (error instanceof Error) {
         if (error.message === "GROUP_NOT_FOUND") {
-            return "❌ Группа не найдена\\. Проверьте правильность ввода\\.\nПример: М8О\\-103БВ\\-25";
+            return "❌ Группа не найдена\\. Проверьте правильность написания \\(например, М3О\\-318Бк\\-21\\)\\.";
         }
-        if (error.message === "MAI_SITE_TIMEOUT") {
+        if (error.message === "FETCH_ERROR") {
             return "⚠️ Не удалось достучаться до сайта МАИ, вероятно он сломался\\. Такое нередко бывает\\( Скоро эта проблема будет исправлена на уровне бота";
         }
     }
@@ -93,22 +89,28 @@ function formatExamsSchedule(group, exams) {
     });
     grouped.forEach((dayExams, dateStr) => {
         lines.push(`>*${escapeMarkdown(dateStr)}*`);
-        dayExams.forEach((exam) => {
-            const cleanSubject = exam.subject
+        dayExams.forEach((exam, index) => {
+            let cleanSubject = exam.subject
                 .replace(/\n/g, " ")
                 .replace(/\s+/g, " ")
+                .trim();
+            cleanSubject = cleanSubject
+                .replace(/(?:\s*Экзамен|\s*Зачёт|\s*Зачет|\s*Консультация)+\s*$/i, "")
                 .trim();
             const typeAndTime = `${exam.time} ~ ${exam.type}`;
             lines.push(`>${escapeMarkdown(typeAndTime)}`);
             lines.push(`>${escapeMarkdown(cleanSubject)}`);
-            if (exam.teacher && exam.teacher.trim() !== "") {
-                lines.push(`>${escapeMarkdown(exam.teacher.trim())}`);
+            if (exam.teacher) {
+                lines.push(`>👤 ${escapeMarkdown(exam.teacher)}`);
             }
-            if (exam.room && exam.room.trim() !== "") {
-                lines.push(`>${escapeMarkdown(exam.room.trim())}`);
+            if (exam.room) {
+                lines.push(`>📍 ${escapeMarkdown(exam.room)}`);
+            }
+            if (index < dayExams.length - 1) {
+                lines.push(`>`);
             }
         });
         lines.push("");
     });
-    return lines.join("\n").trim();
+    return lines.join("\n");
 }
