@@ -2,6 +2,7 @@ import * as cheerio from "cheerio";
 import nodeFetch from "node-fetch";
 import { createClient } from "@supabase/supabase-js";
 import { Lesson, ExamEntry } from "./types";
+import type { Element } from "domhandler";
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -424,25 +425,13 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
       const inserts = allExams.map((e) => ({ group_name: group, ...e }));
       await supabase.from("exams").insert(inserts);
     }
-
     await supabase
       .from("exam_cache_meta")
       .upsert(
         { group_name: group, updated_at: new Date().toISOString() },
         { onConflict: "group_name" },
       );
-
-    const { data: freshExams, error: fetchError } = await supabase
-      .from("exams")
-      .select("date, subject, teacher, time, type, room")
-      .eq("group_name", group);
-
-    if (fetchError) {
-      console.error("Ошибка выгрузки экзаменов после записи:", fetchError);
-      return allExams;
-    }
-
-    return freshExams || [];
+    return allExams;
   })();
 
   updatingExams.set(group, promise);
@@ -477,17 +466,23 @@ export async function getExamSchedule(group: string): Promise<ExamEntry[]> {
       }
     }
 
-    const { data: exams, error } = await supabase
+    const { data: exams } = await supabase
       .from("exams")
-      .select("date, subject, teacher, time, type, room")
+      .select("*")
       .eq("group_name", group);
 
-    if (error) {
-      console.error("Ошибка БД при получении экзаменов", error);
-      return [];
+    if (exams && exams.length > 0) {
+      return exams.map((e) => ({
+        date: e.date,
+        subject: e.subject,
+        teacher: e.teacher,
+        time: e.time,
+        type: e.type,
+        room: e.room,
+      }));
     }
 
-    return exams || [];
+    return [];
   } catch (err) {
     console.error("Ошибка getExamSchedule", err);
     return [];
