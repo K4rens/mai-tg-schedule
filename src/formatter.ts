@@ -56,7 +56,7 @@ export function formatDaySchedule(
   lessons: Lesson[],
 ): string {
   const lines: string[] = [];
-  lines.push(escape(`📅 Расписание — ${group}`));
+  lines.push(escape(`📚${group}`));
   lines.push("");
   lines.push(formatDayBlock(date, lessons));
   return lines.join("\n");

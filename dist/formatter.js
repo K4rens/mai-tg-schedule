@@ -46,7 +46,7 @@ function formatDayBlock(date, lessons) {
 }
 function formatDaySchedule(group, date, lessons) {
     const lines = [];
-    lines.push(escape(`📅 Расписание — ${group}`));
+    lines.push(escape(`📚${group}`));
     lines.push("");
     lines.push(formatDayBlock(date, lessons));
     return lines.join("\n");
