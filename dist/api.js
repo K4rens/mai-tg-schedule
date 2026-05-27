@@ -118,6 +118,76 @@ async function fetchFromMAI(group, weekNum) {
         clearTimeout(timeoutId);
     }
 }
+function parseWholeWeek(html) {
+    const $ = cheerio.load(html);
+    const result = new Map();
+    const DAY_MAP = {
+        пн: 1,
+        вт: 2,
+        ср: 3,
+        чт: 4,
+        пт: 5,
+        сб: 6,
+        вс: 0,
+    };
+    $(".step-item").each((_, item) => {
+        const $item = $(item);
+        const titleText = $item
+            .find(".step-title")
+            .text()
+            .replace(/\u00A0/g, " ")
+            .trim();
+        const dayMatch = titleText.match(/^(\S+),/);
+        const dayOfWeek = dayMatch ? DAY_MAP[dayMatch[1].toLowerCase()] : undefined;
+        if (dayOfWeek === undefined)
+            return;
+        const lessons = [];
+        $item.find(".step-content > .mb-4").each((_, lessonEl) => {
+            const $lesson = $(lessonEl);
+            const subjectRaw = $lesson.find("p.mb-2").text().trim();
+            const subject = subjectRaw.replace(/\s*(ЛК|ПЗ|ЛР)\s*$/, "").trim();
+            if (!subject)
+                return;
+            const type = $lesson
+                .find(".badge[data-bs-original-title]")
+                .attr("data-bs-original-title") ||
+                $lesson.find(".badge").text().trim() ||
+                "";
+            const time = (() => {
+                let t = "";
+                $lesson.find(".list-inline-item").each((_, li) => {
+                    const text = $(li).text().trim();
+                    if (text.includes("–") || text.includes("-")) {
+                        t = text;
+                        return false;
+                    }
+                });
+                return t;
+            })();
+            const teacher = $lesson.find(".list-inline-item a").first().text().trim() || "";
+            let room = "";
+            $lesson.find(".list-inline-item").each((_, li) => {
+                const $li = $(li);
+                if ($li.find(".fa-map-marker-alt").length > 0)
+                    room = $li.text().trim();
+            });
+            const typeShort = {
+                Лекция: "ЛК",
+                "Практическое занятие": "ПЗ",
+                "Лабораторная работа": "ЛР",
+            };
+            lessons.push({
+                subject,
+                teacher,
+                time,
+                type: typeShort[type] || type,
+                room,
+            });
+        });
+        result.set(dayOfWeek, lessons);
+    });
+    return result;
+}
 function lessonsEqual(a, b) {
     if (a.size !== b.size)
         return false;
@@ -229,76 +299,6 @@ async function getSchedule(group, date) {
     const weekData = await getWeekData(group, weekNum);
     return weekData.get(date.getDay()) ?? [];
 }
-function parseWholeWeek(html) {
-    const $ = cheerio.load(html);
-    const result = new Map();
-    const DAY_MAP = {
-        пн: 1,
-        вт: 2,
-        ср: 3,
-        чт: 4,
-        пт: 5,
-        сб: 6,
-        вс: 0,
-    };
-    $(".step-item").each((_, item) => {
-        const $item = $(item);
-        const titleText = $item
-            .find(".step-title")
-            .text()
-            .replace(/\u00A0/g, " ")
-            .trim();
-        const dayMatch = titleText.match(/^(\S+),/);
-        const dayOfWeek = dayMatch ? DAY_MAP[dayMatch[1].toLowerCase()] : undefined;
-        if (dayOfWeek === undefined)
-            return;
-        const lessons = [];
-        $item.find(".step-content > .mb-4").each((_, lessonEl) => {
-            const $lesson = $(lessonEl);
-            const subjectRaw = $lesson.find("p.mb-2").text().trim();
-            const subject = subjectRaw.replace(/\s*(ЛК|ПЗ|ЛР)\s*$/, "").trim();
-            if (!subject)
-                return;
-            const type = $lesson
-                .find(".badge[data-bs-original-title]")
-                .attr("data-bs-original-title") ||
-                $lesson.find(".badge").text().trim() ||
-                "";
-            const time = (() => {
-                let t = "";
-                $lesson.find(".list-inline-item").each((_, li) => {
-                    const text = $(li).text().trim();
-                    if (text.includes("–") || text.includes("-")) {
-                        t = text;
-                        return false;
-                    }
-                });
-                return t;
-            })();
-            const teacher = $lesson.find(".list-inline-item a").first().text().trim() || "";
-            let room = "";
-            $lesson.find(".list-inline-item").each((_, li) => {
-                const $li = $(li);
-                if ($li.find(".fa-map-marker-alt").length > 0)
-                    room = $li.text().trim();
-            });
-            const typeShort = {
-                Лекция: "ЛК",
-                "Практическое занятие": "ПЗ",
-                "Лабораторная работа": "ЛР",
-            };
-            lessons.push({
-                subject,
-                teacher,
-                time,
-                type: typeShort[type] || type,
-                room,
-            });
-        });
-        result.set(dayOfWeek, lessons);
-    });
-    return result;
-}
 function getMockSchedule(group, date) {
     return [];
 }
@@ -380,14 +380,19 @@ async function forceUpdateExams(group) {
                 continue;
             }
         }
-        await supabase.from("exams").delete().eq("group_name", group);
-        if (allExams.length > 0) {
-            const inserts = allExams.map((e) => ({ group_name: group, ...e }));
-            await supabase.from("exams").insert(inserts);
+        try {
+            await supabase
+                .from("exam_cache_meta")
+                .upsert({ group_name: group, updated_at: new Date().toISOString() }, { onConflict: "group_name" });
+            await supabase.from("exams").delete().eq("group_name", group);
+            if (allExams.length > 0) {
+                const inserts = allExams.map((e) => ({ group_name: group, ...e }));
+                await supabase.from("exams").insert(inserts);
+            }
         }
-        await supabase
-            .from("exam_cache_meta")
-            .upsert({ group_name: group, updated_at: new Date().toISOString() }, { onConflict: "group_name" });
+        catch (dbError) {
+            console.error("Ошибка при сохранении экзаменов в БД:", dbError);
+        }
         return allExams;
     })();
     updatingExams.set(group, promise);
@@ -405,41 +410,20 @@ async function getExamSchedule(group) {
             .select("updated_at")
             .eq("group_name", group)
             .single();
-        let needUpdate = false;
-        if (!meta) {
-            needUpdate = true;
-        }
-        else {
-            const age = Date.now() - new Date(meta.updated_at).getTime();
-            if (age > 24 * 60 * 60 * 1000)
-                needUpdate = true;
-        }
-        if (needUpdate) {
-            if (!meta) {
-                return await forceUpdateExams(group);
-            }
-            else {
-                forceUpdateExams(group).catch(console.error);
+        const CACHE_TTL = 24 * 60 * 60 * 1000;
+        if (meta && Date.now() - new Date(meta.updated_at).getTime() < CACHE_TTL) {
+            const { data: exams, error } = await supabase
+                .from("exams")
+                .select("date, subject, teacher, time, type, room")
+                .eq("group_name", group);
+            if (!error && exams && exams.length > 0) {
+                return exams;
             }
         }
-        const { data: exams } = await supabase
-            .from("exams")
-            .select("*")
-            .eq("group_name", group);
-        if (exams && exams.length > 0) {
-            return exams.map((e) => ({
-                date: e.date,
-                subject: e.subject,
-                teacher: e.teacher,
-                time: e.time,
-                type: e.type,
-                room: e.room,
-            }));
-        }
-        return [];
+        return await forceUpdateExams(group);
     }
     catch (err) {
-        console.error("Ошибка getExamSchedule", err);
-        return [];
+        console.error("Ошибка проверки кэша:", err);
+        return await forceUpdateExams(group);
     }
 }
