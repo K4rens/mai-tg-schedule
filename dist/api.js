@@ -388,7 +388,15 @@ async function forceUpdateExams(group) {
         await supabase
             .from("exam_cache_meta")
             .upsert({ group_name: group, updated_at: new Date().toISOString() }, { onConflict: "group_name" });
-        return allExams;
+        const { data: freshExams, error: fetchError } = await supabase
+            .from("exams")
+            .select("date, subject, teacher, time, type, room")
+            .eq("group_name", group);
+        if (fetchError) {
+            console.error("Ошибка выгрузки экзаменов после записи:", fetchError);
+            return allExams;
+        }
+        return freshExams || [];
     })();
     updatingExams.set(group, promise);
     try {
@@ -422,21 +430,15 @@ async function getExamSchedule(group) {
                 forceUpdateExams(group).catch(console.error);
             }
         }
-        const { data: exams } = await supabase
+        const { data: exams, error } = await supabase
             .from("exams")
-            .select("*")
+            .select("date, subject, teacher, time, type, room")
             .eq("group_name", group);
-        if (exams && exams.length > 0) {
-            return exams.map((e) => ({
-                date: e.date,
-                subject: e.subject,
-                teacher: e.teacher,
-                time: e.time,
-                type: e.type,
-                room: e.room,
-            }));
+        if (error) {
+            console.error("Ошибка БД при получении экзаменов", error);
+            return [];
         }
-        return [];
+        return exams || [];
     }
     catch (err) {
         console.error("Ошибка getExamSchedule", err);
