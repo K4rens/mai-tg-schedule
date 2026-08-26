@@ -239,7 +239,6 @@ async function readFromDB(
   return { data: objectToMap(row.data), ageHours };
 }
 
-// УЛУЧШЕННОЕ СОХРАНЕНИЕ В БД (Безопасный Upsert)
 async function saveToDB(
   group: string,
   weekNum: number,
@@ -260,6 +259,7 @@ async function saveToDB(
       .from("schedules")
       .update({ data: dataObj, updated_at: now })
       .eq("id", existingRow.id);
+    console.log(`БД: данные обновлены — ${group} неделя ${weekNum}`);
   } else {
     await supabase.from("schedules").insert({
       group_name: group,
@@ -267,6 +267,7 @@ async function saveToDB(
       data: dataObj,
       updated_at: now,
     });
+    console.log(`БД: новая запись — ${group} неделя ${weekNum}`);
   }
 }
 
@@ -277,7 +278,11 @@ async function refreshInBackground(
   try {
     const fresh = await fetchFromMAI(group, weekNum);
     await saveToDB(group, weekNum, fresh);
-  } catch (err: any) {}
+  } catch (err: any) {
+    console.log(
+      `Фоновое обновление не удалось — ${group} неделя ${weekNum}: ${err.message}`,
+    );
+  }
 }
 
 export async function getWeekData(
@@ -286,11 +291,17 @@ export async function getWeekData(
 ): Promise<Map<number, Lesson[]>> {
   const cached = await readFromDB(group, weekNum);
   if (cached) {
+    console.log(
+      `БД (${cached.ageHours.toFixed(1)}ч): ${group} неделя ${weekNum}`,
+    );
     if (cached.ageHours >= TTL_HOURS) {
+      console.log(`Фоновое обновление запущено — ${group} неделя ${weekNum}`);
       refreshInBackground(group, weekNum);
     }
     return cached.data;
   }
+
+  console.log(`Загрузка с МАИ: ${group} неделя ${weekNum}`);
   const fresh = await fetchFromMAI(group, weekNum);
   await saveToDB(group, weekNum, fresh);
   return fresh;
@@ -311,9 +322,11 @@ export async function prefetchWeeksForGroup(
     weeks.map(async (weekNum) => {
       const cached = await readFromDB(group, weekNum);
       if (!cached) {
+        console.log(`Prefetch: Загрузка с МАИ: ${group} неделя ${weekNum}`);
         const fresh = await fetchFromMAI(group, weekNum);
         await saveToDB(group, weekNum, fresh);
       } else if (cached.ageHours >= TTL_HOURS) {
+        console.log(`Prefetch: Фоновое обновление: ${group} неделя ${weekNum}`);
         const fresh = await fetchFromMAI(group, weekNum);
         await saveToDB(group, weekNum, fresh);
       }
@@ -373,6 +386,7 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
     return updatingExams.get(group)!;
   }
   const promise = (async () => {
+    console.log(`Загрузка экзаменов с МАИ: ${group}`);
     const sessionWeeks = getSessionWeeks();
     const allExams: ExamEntry[] = [];
     for (const weekDate of sessionWeeks) {
@@ -426,6 +440,7 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
         const inserts = allExams.map((e) => ({ group_name: group, ...e }));
         await supabase.from("exams").insert(inserts);
       }
+      console.log(`БД: экзамены обновлены — ${group}`);
     } catch (dbError) {
       console.error("Ошибка при сохранении экзаменов в БД:", dbError);
     }
@@ -453,6 +468,7 @@ export async function getExamSchedule(group: string): Promise<ExamEntry[]> {
         .select("date, subject, teacher, time, type, room")
         .eq("group_name", group);
       if (!error && exams && exams.length > 0) {
+        console.log(`БД: экзамены отданы из кэша — ${group}`);
         return exams as ExamEntry[];
       }
     }
