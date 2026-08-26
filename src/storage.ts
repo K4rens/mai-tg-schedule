@@ -6,71 +6,57 @@ const supabase = createClient(
   process.env.SUPABASE_KEY!,
 );
 
-export async function getUser(userId: number): Promise<UserState | undefined> {
-  try {
-    const { data, error } = await supabase
-      .from("users")
-      .select("selected_group, current_date")
-      .eq("user_id", userId)
-      .single();
+interface CacheEntry {
+  state: UserState;
+  timestamp: number;
+}
 
-    if (error || !data || !data.selected_group) return undefined;
+// Возвращаем быструю память для сессий (намного надежнее и быстрее БД)
+const store = new Map<number, CacheEntry>();
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-    return {
-      group: data.selected_group,
-      currentDate: new Date(data.current_date),
-    };
-  } catch (err) {
-    console.error("Ошибка при получении юзера из БД:", err);
-    return undefined;
+// Очистка старых сессий каждый час (защита от утечки памяти)
+setInterval(
+  () => {
+    const now = Date.now();
+    for (const [key, val] of store.entries()) {
+      if (now - val.timestamp > CACHE_TTL_MS) {
+        store.delete(key);
+      }
+    }
+  },
+  60 * 60 * 1000,
+);
+
+export function getUser(userId: number): UserState | undefined {
+  const entry = store.get(userId);
+  if (entry) {
+    entry.timestamp = Date.now();
+    return entry.state;
+  }
+  return undefined;
+}
+
+export function setUser(userId: number, group: string, date: Date): void {
+  store.set(userId, {
+    state: { group, currentDate: new Date(date) },
+    timestamp: Date.now(),
+  });
+}
+
+export function updateDate(userId: number, date: Date): void {
+  const entry = store.get(userId);
+  if (entry) {
+    entry.state.currentDate = new Date(date);
+    entry.timestamp = Date.now();
   }
 }
 
-export async function setUser(
-  userId: number,
-  group: string,
-  date: Date,
-): Promise<void> {
-  try {
-    await supabase.from("users").upsert(
-      {
-        user_id: userId,
-        selected_group: group,
-        current_date: date.toISOString(),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" },
-    );
-  } catch (err) {
-    console.error("Ошибка при сохранении юзера в БД:", err);
-  }
+export function deleteUser(userId: number): void {
+  store.delete(userId);
 }
 
-export async function updateDate(userId: number, date: Date): Promise<void> {
-  try {
-    await supabase
-      .from("users")
-      .update({
-        current_date: date.toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", userId);
-  } catch (err) {
-    console.error("Ошибка при обновлении даты в БД:", err);
-  }
-}
-
-export async function deleteUser(userId: number): Promise<void> {
-  try {
-    await supabase
-      .from("users")
-      .update({ selected_group: null })
-      .eq("user_id", userId);
-  } catch (err) {
-    console.error("Ошибка при удалении юзера:", err);
-  }
-}
-
+// Статистика всё еще хранится в БД
 export async function incrementUserStats(
   userId: number,
   username?: string,
@@ -137,7 +123,6 @@ export async function updateLastStatsCounts(): Promise<void> {
     const { data } = await supabase.from("users").select("*");
     if (!data || data.length === 0) return;
 
-    // Формируем массив для массового обновления (Bulk Upsert)
     const updates = data.map((row) => ({
       ...row,
       last_stats_count: row.request_count,

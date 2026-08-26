@@ -52,7 +52,6 @@ async function getSession() {
     const now = Date.now();
     if (cachedSession && now < sessionExpiry)
         return cachedSession;
-    // Promise-lock: если сессия уже обновляется, ждем завершения
     if (sessionPromise)
         return sessionPromise;
     sessionPromise = (async () => {
@@ -117,8 +116,11 @@ async function fetchFromMAI(group, weekNum) {
                 throw new Error("GROUP_NOT_FOUND");
         }
         const html = await response.text();
-        if (!html.includes("step-item"))
-            throw new Error("GROUP_NOT_FOUND");
+        // ИСПРАВЛЕНИЕ: Если на сайте МАИ страница загрузилась, но пар нет (как сейчас летом)
+        // мы больше не крашимся, а просто возвращаем пустую неделю
+        if (!html.includes("step-item")) {
+            return new Map();
+        }
         return parseWholeWeek(html);
     }
     catch (err) {
@@ -306,7 +308,7 @@ async function prefetchWeeksForGroup(group, currentWeek, count = 3) {
 }
 async function getSchedule(group, date) {
     if (process.env.USE_MOCK === "true")
-        return [];
+        return getMockSchedule(group, date);
     const weekNum = getWeekNumber(date);
     const weekData = await getWeekData(group, weekNum);
     return weekData.get(date.getDay()) ?? [];
@@ -389,7 +391,6 @@ async function forceUpdateExams(group) {
             }
         }
         try {
-            // КРИТИЧНО: Сначала обновляем meta, чтобы удовлетворить Foreign Key в БД
             await supabase
                 .from("exam_cache_meta")
                 .upsert({ group_name: group, updated_at: new Date().toISOString() }, { onConflict: "group_name" });
@@ -434,4 +435,7 @@ async function getExamSchedule(group) {
     catch (err) {
         return await forceUpdateExams(group);
     }
+}
+function getMockSchedule(group, date) {
+    return [];
 }

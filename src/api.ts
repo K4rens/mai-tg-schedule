@@ -16,7 +16,6 @@ async function getSession(): Promise<string> {
   const now = Date.now();
   if (cachedSession && now < sessionExpiry) return cachedSession;
 
-  // Promise-lock: если сессия уже обновляется, ждем завершения
   if (sessionPromise) return sessionPromise;
 
   sessionPromise = (async () => {
@@ -100,7 +99,13 @@ async function fetchFromMAI(
     }
 
     const html = await response.text();
-    if (!html.includes("step-item")) throw new Error("GROUP_NOT_FOUND");
+
+    // ИСПРАВЛЕНИЕ: Если на сайте МАИ страница загрузилась, но пар нет (как сейчас летом)
+    // мы больше не крашимся, а просто возвращаем пустую неделю
+    if (!html.includes("step-item")) {
+      return new Map();
+    }
+
     return parseWholeWeek(html);
   } catch (err: any) {
     if (err.name === "AbortError") throw new Error("MAI_SITE_TIMEOUT");
@@ -131,6 +136,7 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
       .text()
       .replace(/\u00A0/g, " ")
       .trim();
+
     const dayMatch = titleText.match(/^(\S+),/);
     const dayOfWeek = dayMatch ? DAY_MAP[dayMatch[1].toLowerCase()] : undefined;
     if (dayOfWeek === undefined) return;
@@ -139,6 +145,7 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
 
     $item.find(".step-content > .mb-4").each((_, lessonEl) => {
       const $lesson = $(lessonEl);
+
       const subjectRaw = $lesson.find("p.mb-2").text().trim();
       const subject = subjectRaw.replace(/\s*(ЛК|ПЗ|ЛР)\s*$/, "").trim();
       if (!subject) return;
@@ -164,6 +171,7 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
 
       const teacher =
         $lesson.find(".list-inline-item a").first().text().trim() || "";
+
       let room = "";
       $lesson.find(".list-inline-item").each((_, li) => {
         const $li = $(li);
@@ -187,6 +195,7 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
 
     result.set(dayOfWeek, lessons);
   });
+
   return result;
 }
 
@@ -331,7 +340,7 @@ export async function getSchedule(
   group: string,
   date: Date,
 ): Promise<Lesson[]> {
-  if (process.env.USE_MOCK === "true") return [];
+  if (process.env.USE_MOCK === "true") return getMockSchedule(group, date);
 
   const weekNum = getWeekNumber(date);
   const weekData = await getWeekData(group, weekNum);
@@ -428,7 +437,6 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
     }
 
     try {
-      // КРИТИЧНО: Сначала обновляем meta, чтобы удовлетворить Foreign Key в БД
       await supabase
         .from("exam_cache_meta")
         .upsert(
@@ -482,4 +490,8 @@ export async function getExamSchedule(group: string): Promise<ExamEntry[]> {
   } catch (err) {
     return await forceUpdateExams(group);
   }
+}
+
+function getMockSchedule(group: string, date: Date): Lesson[] {
+  return [];
 }
