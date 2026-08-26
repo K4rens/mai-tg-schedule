@@ -71,17 +71,25 @@ function normalizeGroupName(input) {
         .split("")
         .map((char) => latToCyr[char] || char)
         .join("");
+    // Исправляем частую опечатку (цифра 0 вместо буквы О)
     text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
-    text = text.replace(/([БСМА])([А-Я]?)-(\d{2})$/, (match, level, suffix, year) => {
-        if (!suffix)
-            return `${level}-${year}`;
-        if (suffix === "К" || suffix === "Д") {
-            suffix = suffix.toLowerCase();
+    // Умная обработка суффиксов ЛЮБОЙ длины перед годом
+    text = text.replace(/([А-Я]+)-(\d{2})$/, (match, letters, year) => {
+        const level = letters[0]; // Первая буква - ступень (Б, С, М, А)
+        const suffixChars = letters.slice(1); // Остальные буквы (В, К, Д и т.д.)
+        let processedSuffix = "";
+        for (const char of suffixChars) {
+            if (char === "К" || char === "Д") {
+                processedSuffix += char.toLowerCase(); // Коммерция (к) и Дистант (д) всегда строчные
+            }
+            else if (level === "А" && ["А", "Б", "В", "Г"].includes(char)) {
+                processedSuffix += char.toLowerCase(); // Подгруппы аспирантов (а, б, в) строчные
+            }
+            else {
+                processedSuffix += char; // Остальное (например В или И) остается заглавным
+            }
         }
-        else if (level === "А" && ["А", "Б", "В", "Г"].includes(suffix)) {
-            suffix = suffix.toLowerCase();
-        }
-        return `${level}${suffix}-${year}`;
+        return `${level}${processedSuffix}-${year}`;
     });
     return text;
 }

@@ -70,22 +70,23 @@ function normalizeGroupName(input: string): string {
   text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
 
 
-  text = text.replace(
-    /([БСМА])([А-Я]?)-(\d{2})$/,
-    (match, level, suffix, year) => {
-      if (!suffix) return `${level}-${year}`; 
+  text = text.replace(/([А-Я]+)-(\d{2})$/, (match, letters, year) => {
+    const level = letters[0]; 
+    const suffixChars = letters.slice(1); 
 
-
-      if (suffix === "К" || suffix === "Д") {
-        suffix = suffix.toLowerCase();
+    let processedSuffix = "";
+    for (const char of suffixChars) {
+      if (char === "К" || char === "Д") {
+        processedSuffix += char.toLowerCase(); 
+      } else if (level === "А" && ["А", "Б", "В", "Г"].includes(char)) {
+        processedSuffix += char.toLowerCase();
+      } else {
+        processedSuffix += char;
       }
+    }
 
-      else if (level === "А" && ["А", "Б", "В", "Г"].includes(suffix)) {
-        suffix = suffix.toLowerCase();
-      }
-      return `${level}${suffix}-${year}`;
-    },
-  );
+    return `${level}${processedSuffix}-${year}`;
+  });
 
   return text;
 }
