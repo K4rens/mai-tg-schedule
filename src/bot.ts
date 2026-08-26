@@ -45,6 +45,7 @@ bot.catch((err, ctx) => {
 
 function normalizeGroupName(input: string): string {
   let text = input.trim().toUpperCase();
+
   const latToCyr: Record<string, string> = {
     M: "М",
     O: "О",
@@ -59,19 +60,35 @@ function normalizeGroupName(input: string): string {
     K: "К",
     Y: "У",
   };
+
   text = text
     .split("")
     .map((char) => latToCyr[char] || char)
     .join("");
+
+
   text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
 
-  // ИСПРАВЛЕНИЕ: Сайт МАИ требует маленькую букву "а" для таких групп.
-  // Если оставить "АА", МАИ отдаст пустую страницу без пар.
-  text = text.replace(/АА-(\d{2})$/, "Аа-$1");
+
+  text = text.replace(
+    /([БСМА])([А-Я]?)-(\d{2})$/,
+    (match, level, suffix, year) => {
+      if (!suffix) return `${level}-${year}`; 
+
+
+      if (suffix === "К" || suffix === "Д") {
+        suffix = suffix.toLowerCase();
+      }
+
+      else if (level === "А" && ["А", "Б", "В", "Г"].includes(suffix)) {
+        suffix = suffix.toLowerCase();
+      }
+      return `${level}${suffix}-${year}`;
+    },
+  );
 
   return text;
 }
-
 const GROUP_REGEX =
   /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
 
