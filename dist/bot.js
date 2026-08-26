@@ -69,16 +69,12 @@ function normalizeGroupName(input) {
         .split("")
         .map((char) => latToCyr[char] || char)
         .join("");
-    // Жестко перехватываем все фантазии на тему 10 института и делаем МИО-
     text = text.replace(/^М(100|10О|10|И0|ИО)-/, "МИО-");
-    // Чиним опечатку (цифра 0 вместо буквы О для очной формы).
     text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
-    // Умная обработка суффиксов ЛЮБОЙ длины перед годом
     text = text.replace(/([А-Я]+)-(\d{2})$/, (match, letters, year) => {
-        const level = letters[0]; // Первая буква (Б, С, М, А) - всегда заглавная
-        let rest = letters.slice(1).toLowerCase(); // Остальные по умолчанию строчные
-        // Восстанавливаем заглавные для жестких исключений
-        rest = rest.replace(/в/g, "В"); // Базовая кафедра всегда 'В'
+        const level = letters[0];
+        let rest = letters.slice(1).toLowerCase();
+        rest = rest.replace(/в/g, "В");
         return `${level}${rest}-${year}`;
     });
     return text;

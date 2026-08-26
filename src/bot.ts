@@ -25,7 +25,6 @@ import {
   updateLastStatsCounts,
   getAllUserIds,
 } from "./storage";
-import { Lesson } from "./types";
 
 const ADMIN_ID = process.env.ADMIN_ID ? Number(process.env.ADMIN_ID) : null;
 const BOT_TOKEN = process.env.BOT_TOKEN;
@@ -64,25 +63,19 @@ function normalizeGroupName(input: string): string {
     .map((char) => latToCyr[char] || char)
     .join("");
 
-  // Жестко перехватываем все фантазии на тему 10 института и делаем МИО-
   text = text.replace(/^М(100|10О|10|И0|ИО)-/, "МИО-");
-
-  // Чиним опечатку (цифра 0 вместо буквы О для очной формы).
   text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
 
-  // Умная обработка суффиксов ЛЮБОЙ длины перед годом
   text = text.replace(/([А-Я]+)-(\d{2})$/, (match, letters, year) => {
-    const level = letters[0]; // Первая буква (Б, С, М, А) - всегда заглавная
-    let rest = letters.slice(1).toLowerCase(); // Остальные по умолчанию строчные
-
-    // Восстанавливаем заглавные для жестких исключений
-    rest = rest.replace(/в/g, "В"); // Базовая кафедра всегда 'В'
-
+    const level = letters[0];
+    let rest = letters.slice(1).toLowerCase();
+    rest = rest.replace(/в/g, "В");
     return `${level}${rest}-${year}`;
   });
 
   return text;
 }
+
 const GROUP_REGEX = /^[А-ЯA-Z0-9]{3,7}-\d{3}[А-ЯA-Zа-яa-z]{1,5}-\d{2}$/i;
 
 function getActualDate(): Date {
@@ -164,7 +157,7 @@ async function sendWeekSchedule(
     const weekNum = getWeekNumber(weekStart);
     const weekMap = await getWeekData(state.group, weekNum);
 
-    const weekData: { date: Date; lessons: Lesson[] }[] = [];
+    const weekData = [];
     for (let i = 0; i < 7; i++) {
       const d = new Date(weekStart);
       d.setDate(d.getDate() + i);
