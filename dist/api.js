@@ -47,23 +47,35 @@ const supabase_js_1 = require("@supabase/supabase-js");
 const supabase = (0, supabase_js_1.createClient)(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 let cachedSession = null;
 let sessionExpiry = 0;
+let sessionPromise = null;
 async function getSession() {
     const now = Date.now();
     if (cachedSession && now < sessionExpiry)
         return cachedSession;
-    const response = await (0, node_fetch_1.default)("https://mai.ru/education/studies/schedule/groups.php", {
-        headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
-            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "ru-RU,ru;q=0.9",
-        },
-        redirect: "follow",
-    });
-    const setCookie = response.headers.get("set-cookie") || "";
-    const match = setCookie.match(/PHPSESSID=([^;]+)/);
-    cachedSession = match ? match[1] : "";
-    sessionExpiry = now + 60 * 60 * 1000;
-    return cachedSession;
+    // Promise-lock: если сессия уже обновляется, ждем завершения
+    if (sessionPromise)
+        return sessionPromise;
+    sessionPromise = (async () => {
+        try {
+            const response = await (0, node_fetch_1.default)("https://mai.ru/education/studies/schedule/groups.php", {
+                headers: {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+                    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "ru-RU,ru;q=0.9",
+                },
+                redirect: "follow",
+            });
+            const setCookie = response.headers.get("set-cookie") || "";
+            const match = setCookie.match(/PHPSESSID=([^;]+)/);
+            cachedSession = match ? match[1] : "";
+            sessionExpiry = Date.now() + 60 * 60 * 1000;
+            return cachedSession;
+        }
+        finally {
+            sessionPromise = null;
+        }
+    })();
+    return sessionPromise;
 }
 function getWeekNumber(date) {
     const ANCHOR_DATE = new Date("2026-04-20");
@@ -294,13 +306,10 @@ async function prefetchWeeksForGroup(group, currentWeek, count = 3) {
 }
 async function getSchedule(group, date) {
     if (process.env.USE_MOCK === "true")
-        return getMockSchedule(group, date);
+        return [];
     const weekNum = getWeekNumber(date);
     const weekData = await getWeekData(group, weekNum);
     return weekData.get(date.getDay()) ?? [];
-}
-function getMockSchedule(group, date) {
-    return [];
 }
 function getMonday(date) {
     const d = new Date(date);
@@ -376,11 +385,11 @@ async function forceUpdateExams(group) {
                 }
             }
             catch (err) {
-                console.log(`Неделя ${weekNum} для группы ${group} недоступна, пропускаем...`);
                 continue;
             }
         }
         try {
+            // КРИТИЧНО: Сначала обновляем meta, чтобы удовлетворить Foreign Key в БД
             await supabase
                 .from("exam_cache_meta")
                 .upsert({ group_name: group, updated_at: new Date().toISOString() }, { onConflict: "group_name" });
@@ -423,7 +432,6 @@ async function getExamSchedule(group) {
         return await forceUpdateExams(group);
     }
     catch (err) {
-        console.error("Ошибка проверки кэша:", err);
         return await forceUpdateExams(group);
     }
 }

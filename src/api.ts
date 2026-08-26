@@ -2,7 +2,6 @@ import * as cheerio from "cheerio";
 import nodeFetch from "node-fetch";
 import { createClient } from "@supabase/supabase-js";
 import { Lesson, ExamEntry } from "./types";
-import type { Element } from "domhandler";
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -11,30 +10,42 @@ const supabase = createClient(
 
 let cachedSession: string | null = null;
 let sessionExpiry: number = 0;
+let sessionPromise: Promise<string> | null = null;
 
 async function getSession(): Promise<string> {
   const now = Date.now();
   if (cachedSession && now < sessionExpiry) return cachedSession;
 
-  const response = await nodeFetch(
-    "https://mai.ru/education/studies/schedule/groups.php",
-    {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "ru-RU,ru;q=0.9",
-      },
-      redirect: "follow",
-    },
-  );
+  // Promise-lock: если сессия уже обновляется, ждем завершения
+  if (sessionPromise) return sessionPromise;
 
-  const setCookie = response.headers.get("set-cookie") || "";
-  const match = setCookie.match(/PHPSESSID=([^;]+)/);
-  cachedSession = match ? match[1] : "";
-  sessionExpiry = now + 60 * 60 * 1000;
-  return cachedSession;
+  sessionPromise = (async () => {
+    try {
+      const response = await nodeFetch(
+        "https://mai.ru/education/studies/schedule/groups.php",
+        {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+            Accept:
+              "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "ru-RU,ru;q=0.9",
+          },
+          redirect: "follow",
+        },
+      );
+
+      const setCookie = response.headers.get("set-cookie") || "";
+      const match = setCookie.match(/PHPSESSID=([^;]+)/);
+      cachedSession = match ? match[1] : "";
+      sessionExpiry = Date.now() + 60 * 60 * 1000;
+      return cachedSession;
+    } finally {
+      sessionPromise = null;
+    }
+  })();
+
+  return sessionPromise;
 }
 
 function getWeekNumber(date: Date): number {
@@ -320,7 +331,7 @@ export async function getSchedule(
   group: string,
   date: Date,
 ): Promise<Lesson[]> {
-  if (process.env.USE_MOCK === "true") return getMockSchedule(group, date);
+  if (process.env.USE_MOCK === "true") return [];
 
   const weekNum = getWeekNumber(date);
   const weekData = await getWeekData(group, weekNum);
@@ -328,10 +339,6 @@ export async function getSchedule(
 }
 
 export { getWeekNumber };
-
-function getMockSchedule(group: string, date: Date): Lesson[] {
-  return [];
-}
 
 function getMonday(date: Date): Date {
   const d = new Date(date);
@@ -392,14 +399,17 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
               s.includes("ЭКЗАМЕН")
             );
           });
+
           if (examsOnly.length > 0) {
             const examDate = new Date(weekDate);
             const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
             examDate.setDate(weekDate.getDate() + diff);
+
             const dayNames = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
             const d = String(examDate.getDate()).padStart(2, "0");
             const m = String(examDate.getMonth() + 1).padStart(2, "0");
             const dateStr = `${dayNames[examDate.getDay()]} ~ ${d}.${m}`;
+
             for (const exam of examsOnly) {
               allExams.push({
                 date: dateStr,
@@ -413,14 +423,12 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
           }
         }
       } catch (err) {
-        console.log(
-          `Неделя ${weekNum} для группы ${group} недоступна, пропускаем...`,
-        );
         continue;
       }
     }
 
     try {
+      // КРИТИЧНО: Сначала обновляем meta, чтобы удовлетворить Foreign Key в БД
       await supabase
         .from("exam_cache_meta")
         .upsert(
@@ -472,7 +480,6 @@ export async function getExamSchedule(group: string): Promise<ExamEntry[]> {
 
     return await forceUpdateExams(group);
   } catch (err) {
-    console.error("Ошибка проверки кэша:", err);
     return await forceUpdateExams(group);
   }
 }

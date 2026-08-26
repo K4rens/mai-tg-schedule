@@ -116,17 +116,15 @@ async function getStatsList() {
 }
 async function updateLastStatsCounts() {
     try {
-        const { data } = await supabase
-            .from("users")
-            .select("user_id, request_count");
-        if (!data)
+        const { data } = await supabase.from("users").select("*");
+        if (!data || data.length === 0)
             return;
-        for (const row of data) {
-            await supabase
-                .from("users")
-                .update({ last_stats_count: row.request_count })
-                .eq("user_id", row.user_id);
-        }
+        // Формируем массив для массового обновления (Bulk Upsert)
+        const updates = data.map((row) => ({
+            ...row,
+            last_stats_count: row.request_count,
+        }));
+        await supabase.from("users").upsert(updates);
     }
     catch (err) {
         console.error("Ошибка updateLastStatsCounts:", err);
