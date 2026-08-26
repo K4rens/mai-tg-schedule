@@ -41,7 +41,6 @@ bot.catch((err, ctx) => {
   console.error(`[Global Error] Ошибка в апдейте ${ctx.updateType}:`, err);
 });
 
-// АБСОЛЮТНО НОВЫЙ И БЕЗОПАСНЫЙ НОРМАЛИЗАТОР ГРУПП
 function normalizeGroupName(input: string): string {
   let text = input.trim().toUpperCase();
 
@@ -65,15 +64,13 @@ function normalizeGroupName(input: string): string {
     .map((char) => latToCyr[char] || char)
     .join("");
 
-  // Спец-обработка для 10 института:
-  // Если юзер по ошибке пишет М10- или М10О-, превращаем в МИО-
-  text = text.replace(/^М10О?-/, "МИО-");
+  // Жестко перехватываем все фантазии на тему 10 института и делаем МИО-
+  text = text.replace(/^М(100|10О|10|И0|ИО)-/, "МИО-");
 
   // Чиним опечатку (цифра 0 вместо буквы О для очной формы).
-  // Применяется ко всем остальным группам (М80 -> М8О, М110 -> М11О)
   text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
 
-  // Умная обработка суффиксов ЛЮБОЙ длины перед годом (СВк, Аап, БВ и т.д.)
+  // Умная обработка суффиксов ЛЮБОЙ длины перед годом
   text = text.replace(/([А-Я]+)-(\d{2})$/, (match, letters, year) => {
     const level = letters[0]; // Первая буква (Б, С, М, А) - всегда заглавная
     let rest = letters.slice(1).toLowerCase(); // Остальные по умолчанию строчные
@@ -86,9 +83,7 @@ function normalizeGroupName(input: string): string {
 
   return text;
 }
-
-// НОВАЯ РЕГУЛЯРКА: пропускает и М8О, и М11О, и МИО
-const GROUP_REGEX = /^[А-ЯA-Z0-9]{3,6}-\d{3}[А-ЯA-Zа-яa-z]{1,4}-\d{2}$/i;
+const GROUP_REGEX = /^[А-ЯA-Z0-9]{3,7}-\d{3}[А-ЯA-Zа-яa-z]{1,5}-\d{2}$/i;
 
 function getActualDate(): Date {
   const d = new Date();
