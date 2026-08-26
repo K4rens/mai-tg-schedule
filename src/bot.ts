@@ -37,12 +37,11 @@ if (!BOT_TOKEN) {
 
 const bot = new Telegraf(BOT_TOKEN);
 
-// ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК ОШИБОК
-// Гарантирует, что бот больше НИКОГДА не упадет от ошибок Telegram (как "query is too old")
 bot.catch((err, ctx) => {
   console.error(`[Global Error] Ошибка в апдейте ${ctx.updateType}:`, err);
 });
 
+// АБСОЛЮТНО НОВЫЙ И БЕЗОПАСНЫЙ НОРМАЛИЗАТОР ГРУПП
 function normalizeGroupName(input: string): string {
   let text = input.trim().toUpperCase();
 
@@ -66,30 +65,26 @@ function normalizeGroupName(input: string): string {
     .map((char) => latToCyr[char] || char)
     .join("");
 
+  // Чиним опечатку (цифра 0 вместо буквы О для очной формы).
+  // Ограничиваем институтами 2-9 и 11-14.
+  // Группы 10-го института (М10-...) остаются нетронутыми!
+  text = text.replace(/^([А-Я][2-9])0-/, "$1О-");
+  text = text.replace(/^([А-Я]1[1-4])0-/, "$1О-");
 
-  text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
-
-
+  // Умная обработка суффиксов ЛЮБОЙ длины перед годом
   text = text.replace(/([А-Я]+)-(\d{2})$/, (match, letters, year) => {
-    const level = letters[0]; 
-    const suffixChars = letters.slice(1); 
+    const level = letters[0]; // Первая буква (Б, С, М, А) - всегда заглавная
+    let rest = letters.slice(1).toLowerCase(); // Остальные (к, и, а, б, д) по умолчанию строчные
 
-    let processedSuffix = "";
-    for (const char of suffixChars) {
-      if (char === "К" || char === "Д") {
-        processedSuffix += char.toLowerCase(); 
-      } else if (level === "А" && ["А", "Б", "В", "Г"].includes(char)) {
-        processedSuffix += char.toLowerCase();
-      } else {
-        processedSuffix += char;
-      }
-    }
+    // Восстанавливаем заглавные для жестких исключений
+    rest = rest.replace(/в/g, "В"); // Базовая кафедра всегда 'В'
 
-    return `${level}${processedSuffix}-${year}`;
+    return `${level}${rest}-${year}`;
   });
 
   return text;
 }
+
 const GROUP_REGEX =
   /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
 
@@ -326,7 +321,6 @@ bot.on("text", async (ctx) => {
   await sendDaySchedule(ctx, userId);
 });
 
-// Кнопки теперь мгновенно отвечают Телеграму без `await`, чтобы не было таймаутов
 bot.action("prev_day", async (ctx) => {
   ctx.answerCbQuery().catch(() => {});
   const userId = ctx.from!.id;

@@ -46,11 +46,10 @@ if (!BOT_TOKEN) {
     process.exit(1);
 }
 const bot = new telegraf_1.Telegraf(BOT_TOKEN);
-// ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК ОШИБОК
-// Гарантирует, что бот больше НИКОГДА не упадет от ошибок Telegram (как "query is too old")
 bot.catch((err, ctx) => {
     console.error(`[Global Error] Ошибка в апдейте ${ctx.updateType}:`, err);
 });
+// АБСОЛЮТНО НОВЫЙ И БЕЗОПАСНЫЙ НОРМАЛИЗАТОР ГРУПП
 function normalizeGroupName(input) {
     let text = input.trim().toUpperCase();
     const latToCyr = {
@@ -71,25 +70,18 @@ function normalizeGroupName(input) {
         .split("")
         .map((char) => latToCyr[char] || char)
         .join("");
-    // Исправляем частую опечатку (цифра 0 вместо буквы О)
-    text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
+    // Чиним опечатку (цифра 0 вместо буквы О для очной формы).
+    // Ограничиваем институтами 2-9 и 11-14.
+    // Группы 10-го института (М10-...) остаются нетронутыми!
+    text = text.replace(/^([А-Я][2-9])0-/, "$1О-");
+    text = text.replace(/^([А-Я]1[1-4])0-/, "$1О-");
     // Умная обработка суффиксов ЛЮБОЙ длины перед годом
     text = text.replace(/([А-Я]+)-(\d{2})$/, (match, letters, year) => {
-        const level = letters[0]; // Первая буква - ступень (Б, С, М, А)
-        const suffixChars = letters.slice(1); // Остальные буквы (В, К, Д и т.д.)
-        let processedSuffix = "";
-        for (const char of suffixChars) {
-            if (char === "К" || char === "Д") {
-                processedSuffix += char.toLowerCase(); // Коммерция (к) и Дистант (д) всегда строчные
-            }
-            else if (level === "А" && ["А", "Б", "В", "Г"].includes(char)) {
-                processedSuffix += char.toLowerCase(); // Подгруппы аспирантов (а, б, в) строчные
-            }
-            else {
-                processedSuffix += char; // Остальное (например В или И) остается заглавным
-            }
-        }
-        return `${level}${processedSuffix}-${year}`;
+        const level = letters[0]; // Первая буква (Б, С, М, А) - всегда заглавная
+        let rest = letters.slice(1).toLowerCase(); // Остальные (к, и, а, б, д) по умолчанию строчные
+        // Восстанавливаем заглавные для жестких исключений
+        rest = rest.replace(/в/g, "В"); // Базовая кафедра всегда 'В'
+        return `${level}${rest}-${year}`;
     });
     return text;
 }
@@ -283,7 +275,6 @@ bot.on("text", async (ctx) => {
     (0, api_1.prefetchWeeksForGroup)(normalizedGroup, currentWeek, 3).catch(() => { });
     await sendDaySchedule(ctx, userId);
 });
-// Кнопки теперь мгновенно отвечают Телеграму без `await`, чтобы не было таймаутов
 bot.action("prev_day", async (ctx) => {
     ctx.answerCbQuery().catch(() => { });
     const userId = ctx.from.id;
