@@ -28,7 +28,23 @@ function formatDayBlock(date, lessons) {
             .replace(/\n/g, " ")
             .replace(/\s+/g, " ")
             .trim();
-        lines.push(`>${escape(cleanSubject)}`);
+        // --- ТОЧЕЧНЫЙ ХАК ДЛЯ ИНДИВИДУАЛЬНЫХ ТРАЕКТОРИЙ ---
+        if (cleanSubject.startsWith("Занятие в группах индивидуальных траекторий.")) {
+            const parts = cleanSubject.split(". ");
+            if (parts.length >= 2) {
+                // Выводим первую часть с точкой
+                lines.push(`>${escape(parts[0] + ".")}`);
+                // Выводим вторую часть на новой строке
+                lines.push(`>${escape(parts.slice(1).join(". "))}`);
+            }
+            else {
+                lines.push(`>${escape(cleanSubject)}`);
+            }
+        }
+        else {
+            lines.push(`>${escape(cleanSubject)}`);
+        }
+        // -------------------------------------------------
         if (lesson.teacher && lesson.teacher.trim() !== "") {
             const cleanTeacher = lesson.teacher
                 .replace(/\n/g, " ")
@@ -53,8 +69,7 @@ function formatDaySchedule(group, date, lessons) {
 }
 function formatWeekSchedule(group, startDate, weekData, weekNumber) {
     const lines = [];
-    // Выводим номер недели в шапке, чтобы сообщения не были одинаковыми!
-    lines.push(escape(`📚 ${group}`));
+    lines.push(escape(`📚 ${group} — Неделя ${weekNumber}`));
     lines.push("");
     weekData.forEach(({ date, lessons }) => {
         lines.push(formatDayBlock(date, lessons));
@@ -100,7 +115,20 @@ function formatExamsSchedule(group, exams) {
                 .trim();
             const typeAndTime = `${exam.time} ~ ${exam.type}`;
             lines.push(`>${escapeMarkdown(typeAndTime)}`);
-            lines.push(`>${escapeMarkdown(cleanSubject)}`);
+            // На всякий случай добавил этот же хак и в расписание экзаменов
+            if (cleanSubject.startsWith("Занятие в группах индивидуальных траекторий.")) {
+                const parts = cleanSubject.split(". ");
+                if (parts.length >= 2) {
+                    lines.push(`>${escapeMarkdown(parts[0] + ".")}`);
+                    lines.push(`>${escapeMarkdown(parts.slice(1).join(". "))}`);
+                }
+                else {
+                    lines.push(`>${escapeMarkdown(cleanSubject)}`);
+                }
+            }
+            else {
+                lines.push(`>${escapeMarkdown(cleanSubject)}`);
+            }
             if (exam.teacher) {
                 lines.push(`>${escapeMarkdown(exam.teacher)}`);
             }
