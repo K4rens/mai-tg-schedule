@@ -220,14 +220,35 @@ bot.command("stats", async (ctx) => {
     await ctx.reply("📊 Статистика пока пуста.");
     return;
   }
-  let message = `📊 Статистика\nВсего пользователей: ${statsList.length}\n\n`;
+
+  const chunks: string[] = [];
+  let currentChunk = `📊 Статистика\nВсего пользователей в базе: ${statsList.length}\n\n`;
+
   statsList.forEach((s, i) => {
     const name = s.username ? `@${s.username}` : s.firstName;
     const diff = s.count - s.lastCount;
     const badge = s.lastCount === 0 ? " (new)" : diff > 0 ? ` (+${diff})` : "";
-    message += `${i + 1}. ${name} — ${s.count} запросов${badge}\n`;
+    const line = `${i + 1}. ${name} — ${s.count} запросов${badge}\n`;
+
+    // Если текущий кусок + новая строка превышают безопасный лимит Телеграма (~4000 символов)
+    if (currentChunk.length + line.length > 4000) {
+      chunks.push(currentChunk); // Сохраняем готовый кусок
+      currentChunk = line; // Начинаем новый кусок
+    } else {
+      currentChunk += line;
+    }
   });
-  await ctx.reply(message);
+
+  // Не забываем добавить последний кусок, если в нем что-то осталось
+  if (currentChunk.length > 0) {
+    chunks.push(currentChunk);
+  }
+
+  // Отправляем все собранные куски по очереди
+  for (const chunk of chunks) {
+    await ctx.reply(chunk);
+  }
+
   await updateLastStatsCounts();
 });
 
