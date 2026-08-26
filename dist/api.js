@@ -83,13 +83,12 @@ function getWeekNumber(date) {
     const month = d.getMonth(); // 0-11
     const year = d.getFullYear();
     let anchorDate;
-    if (month >= 8 || month <= 0) {
-        // Осенний семестр (Сентябрь - Январь)
-        const startYear = month === 0 ? year - 1 : year;
-        anchorDate = new Date(startYear, 8, 1); // 1 сентября
+    if (month >= 7) {
+        // Начиная с августа (7) считаем, что идет Осенний семестр
+        anchorDate = new Date(year, 8, 1); // 1 сентября
     }
     else {
-        // Весенний семестр (Февраль - Август)
+        // Весенний семестр
         anchorDate = new Date(year, 1, 9); // ~9 февраля
     }
     const anchorDay = anchorDate.getDay();
@@ -100,8 +99,7 @@ function getWeekNumber(date) {
     d.setDate(d.getDate() + targetDiff);
     const diffMs = d.getTime() - anchorDate.getTime();
     const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
-    // Никаких хаков для августа, просто честная математика
-    return 1 + diffWeeks;
+    return Math.max(1, 1 + diffWeeks);
 }
 async function fetchFromMAI(group, weekNum) {
     const encoded = encodeURIComponent(group);
@@ -215,18 +213,6 @@ function parseWholeWeek(html) {
     });
     return result;
 }
-function lessonsEqual(a, b) {
-    if (a.size !== b.size)
-        return false;
-    for (const [day, lessons] of a) {
-        const other = b.get(day);
-        if (!other)
-            return false;
-        if (JSON.stringify(lessons) !== JSON.stringify(other))
-            return false;
-    }
-    return true;
-}
 function mapToObject(map) {
     const obj = {};
     for (const [day, lessons] of map)
@@ -252,39 +238,35 @@ async function readFromDB(group, weekNum) {
     const ageHours = (Date.now() - new Date(row.updated_at).getTime()) / (1000 * 60 * 60);
     return { data: objectToMap(row.data), ageHours };
 }
-async function saveToDB(group, weekNum, fresh, existing) {
+// УЛУЧШЕННОЕ СОХРАНЕНИЕ В БД (Безопасный Upsert)
+async function saveToDB(group, weekNum, fresh) {
     const now = new Date().toISOString();
-    if (existing) {
-        if (lessonsEqual(fresh, existing)) {
-            await supabase
-                .from("schedules")
-                .update({ updated_at: now })
-                .eq("group_name", group)
-                .eq("week_number", weekNum);
-        }
-        else {
-            await supabase
-                .from("schedules")
-                .update({ data: mapToObject(fresh), updated_at: now })
-                .eq("group_name", group)
-                .eq("week_number", weekNum);
-        }
-    }
-    else {
+    const dataObj = mapToObject(fresh);
+    const { data: existingRow } = await supabase
+        .from("schedules")
+        .select("id")
+        .eq("group_name", group)
+        .eq("week_number", weekNum)
+        .maybeSingle();
+    if (existingRow) {
         await supabase
             .from("schedules")
-            .insert({
+            .update({ data: dataObj, updated_at: now })
+            .eq("id", existingRow.id);
+    }
+    else {
+        await supabase.from("schedules").insert({
             group_name: group,
             week_number: weekNum,
-            data: mapToObject(fresh),
+            data: dataObj,
             updated_at: now,
         });
     }
 }
-async function refreshInBackground(group, weekNum, existing) {
+async function refreshInBackground(group, weekNum) {
     try {
         const fresh = await fetchFromMAI(group, weekNum);
-        await saveToDB(group, weekNum, fresh, existing);
+        await saveToDB(group, weekNum, fresh);
     }
     catch (err) { }
 }
@@ -292,7 +274,7 @@ async function getWeekData(group, weekNum) {
     const cached = await readFromDB(group, weekNum);
     if (cached) {
         if (cached.ageHours >= TTL_HOURS) {
-            refreshInBackground(group, weekNum, cached.data);
+            refreshInBackground(group, weekNum);
         }
         return cached.data;
     }
@@ -315,7 +297,7 @@ async function prefetchWeeksForGroup(group, currentWeek, count = 3) {
         }
         else if (cached.ageHours >= TTL_HOURS) {
             const fresh = await fetchFromMAI(group, weekNum);
-            await saveToDB(group, weekNum, fresh, cached.data);
+            await saveToDB(group, weekNum, fresh);
         }
     }));
 }

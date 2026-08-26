@@ -55,12 +55,11 @@ function getWeekNumber(date: Date): number {
 
   let anchorDate: Date;
 
-  if (month >= 8 || month <= 0) {
-    // Осенний семестр (Сентябрь - Январь)
-    const startYear = month === 0 ? year - 1 : year;
-    anchorDate = new Date(startYear, 8, 1); // 1 сентября
+  if (month >= 7) {
+    // Начиная с августа (7) считаем, что идет Осенний семестр
+    anchorDate = new Date(year, 8, 1); // 1 сентября
   } else {
-    // Весенний семестр (Февраль - Август)
+    // Весенний семестр
     anchorDate = new Date(year, 1, 9); // ~9 февраля
   }
 
@@ -75,8 +74,7 @@ function getWeekNumber(date: Date): number {
   const diffMs = d.getTime() - anchorDate.getTime();
   const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
 
-  // Никаких хаков для августа, просто честная математика
-  return 1 + diffWeeks;
+  return Math.max(1, 1 + diffWeeks);
 }
 
 async function fetchFromMAI(
@@ -209,19 +207,6 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
   return result;
 }
 
-function lessonsEqual(
-  a: Map<number, Lesson[]>,
-  b: Map<number, Lesson[]>,
-): boolean {
-  if (a.size !== b.size) return false;
-  for (const [day, lessons] of a) {
-    const other = b.get(day);
-    if (!other) return false;
-    if (JSON.stringify(lessons) !== JSON.stringify(other)) return false;
-  }
-  return true;
-}
-
 function mapToObject(map: Map<number, Lesson[]>): Record<string, Lesson[]> {
   const obj: Record<string, Lesson[]> = {};
   for (const [day, lessons] of map) obj[String(day)] = lessons;
@@ -254,47 +239,44 @@ async function readFromDB(
   return { data: objectToMap(row.data), ageHours };
 }
 
+// УЛУЧШЕННОЕ СОХРАНЕНИЕ В БД (Безопасный Upsert)
 async function saveToDB(
   group: string,
   weekNum: number,
   fresh: Map<number, Lesson[]>,
-  existing?: Map<number, Lesson[]>,
 ): Promise<void> {
   const now = new Date().toISOString();
-  if (existing) {
-    if (lessonsEqual(fresh, existing)) {
-      await supabase
-        .from("schedules")
-        .update({ updated_at: now })
-        .eq("group_name", group)
-        .eq("week_number", weekNum);
-    } else {
-      await supabase
-        .from("schedules")
-        .update({ data: mapToObject(fresh), updated_at: now })
-        .eq("group_name", group)
-        .eq("week_number", weekNum);
-    }
-  } else {
+  const dataObj = mapToObject(fresh);
+
+  const { data: existingRow } = await supabase
+    .from("schedules")
+    .select("id")
+    .eq("group_name", group)
+    .eq("week_number", weekNum)
+    .maybeSingle();
+
+  if (existingRow) {
     await supabase
       .from("schedules")
-      .insert({
-        group_name: group,
-        week_number: weekNum,
-        data: mapToObject(fresh),
-        updated_at: now,
-      });
+      .update({ data: dataObj, updated_at: now })
+      .eq("id", existingRow.id);
+  } else {
+    await supabase.from("schedules").insert({
+      group_name: group,
+      week_number: weekNum,
+      data: dataObj,
+      updated_at: now,
+    });
   }
 }
 
 async function refreshInBackground(
   group: string,
   weekNum: number,
-  existing: Map<number, Lesson[]>,
 ): Promise<void> {
   try {
     const fresh = await fetchFromMAI(group, weekNum);
-    await saveToDB(group, weekNum, fresh, existing);
+    await saveToDB(group, weekNum, fresh);
   } catch (err: any) {}
 }
 
@@ -305,7 +287,7 @@ export async function getWeekData(
   const cached = await readFromDB(group, weekNum);
   if (cached) {
     if (cached.ageHours >= TTL_HOURS) {
-      refreshInBackground(group, weekNum, cached.data);
+      refreshInBackground(group, weekNum);
     }
     return cached.data;
   }
@@ -333,7 +315,7 @@ export async function prefetchWeeksForGroup(
         await saveToDB(group, weekNum, fresh);
       } else if (cached.ageHours >= TTL_HOURS) {
         const fresh = await fetchFromMAI(group, weekNum);
-        await saveToDB(group, weekNum, fresh, cached.data);
+        await saveToDB(group, weekNum, fresh);
       }
     }),
   );

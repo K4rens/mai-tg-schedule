@@ -64,13 +64,10 @@ function normalizeGroupName(input: string): string {
 const GROUP_REGEX =
   /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
 
-// --- МАШИНА ВРЕМЕНИ ДЛЯ ЛЕТА ---
-// Если сейчас август, бот делает вид, что сейчас 1 сентября
 function getActualDate(): Date {
   const d = new Date();
   if (d.getMonth() === 7) {
-    // 7 это Август
-    d.setMonth(8, 1); // Ставим 1 сентября
+    d.setMonth(8, 1);
   }
   return d;
 }
