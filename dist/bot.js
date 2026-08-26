@@ -46,6 +46,11 @@ if (!BOT_TOKEN) {
     process.exit(1);
 }
 const bot = new telegraf_1.Telegraf(BOT_TOKEN);
+// ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК ОШИБОК
+// Гарантирует, что бот больше НИКОГДА не упадет от ошибок Telegram (как "query is too old")
+bot.catch((err, ctx) => {
+    console.error(`[Global Error] Ошибка в апдейте ${ctx.updateType}:`, err);
+});
 function normalizeGroupName(input) {
     let text = input.trim().toUpperCase();
     const latToCyr = {
@@ -67,6 +72,9 @@ function normalizeGroupName(input) {
         .map((char) => latToCyr[char] || char)
         .join("");
     text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
+    // ИСПРАВЛЕНИЕ: Сайт МАИ требует маленькую букву "а" для таких групп.
+    // Если оставить "АА", МАИ отдаст пустую страницу без пар.
+    text = text.replace(/АА-(\d{2})$/, "Аа-$1");
     return text;
 }
 const GROUP_REGEX = /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
@@ -259,8 +267,9 @@ bot.on("text", async (ctx) => {
     (0, api_1.prefetchWeeksForGroup)(normalizedGroup, currentWeek, 3).catch(() => { });
     await sendDaySchedule(ctx, userId);
 });
+// Кнопки теперь мгновенно отвечают Телеграму без `await`, чтобы не было таймаутов
 bot.action("prev_day", async (ctx) => {
-    await ctx.answerCbQuery().catch(() => { });
+    ctx.answerCbQuery().catch(() => { });
     const userId = ctx.from.id;
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
@@ -282,7 +291,7 @@ bot.action("prev_day", async (ctx) => {
     }
 });
 bot.action("next_day", async (ctx) => {
-    await ctx.answerCbQuery().catch(() => { });
+    ctx.answerCbQuery().catch(() => { });
     const userId = ctx.from.id;
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
@@ -304,7 +313,7 @@ bot.action("next_day", async (ctx) => {
     }
 });
 bot.action("today", async (ctx) => {
-    await ctx.answerCbQuery().catch(() => { });
+    ctx.answerCbQuery().catch(() => { });
     const userId = ctx.from.id;
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
@@ -325,7 +334,7 @@ bot.action("today", async (ctx) => {
     }
 });
 bot.action("week", async (ctx) => {
-    await ctx.answerCbQuery().catch(() => { });
+    ctx.answerCbQuery().catch(() => { });
     const userId = ctx.from.id;
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
@@ -334,7 +343,7 @@ bot.action("week", async (ctx) => {
     await sendWeekSchedule(ctx, userId, getMondayOfWeek(state.currentDate));
 });
 bot.action("prev_week", async (ctx) => {
-    await ctx.answerCbQuery().catch(() => { });
+    ctx.answerCbQuery().catch(() => { });
     const userId = ctx.from.id;
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
@@ -346,7 +355,7 @@ bot.action("prev_week", async (ctx) => {
     await sendWeekSchedule(ctx, userId, monday);
 });
 bot.action("next_week", async (ctx) => {
-    await ctx.answerCbQuery().catch(() => { });
+    ctx.answerCbQuery().catch(() => { });
     const userId = ctx.from.id;
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
@@ -358,7 +367,7 @@ bot.action("next_week", async (ctx) => {
     await sendWeekSchedule(ctx, userId, monday);
 });
 bot.action("this_week", async (ctx) => {
-    await ctx.answerCbQuery().catch(() => { });
+    ctx.answerCbQuery().catch(() => { });
     const userId = ctx.from.id;
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
@@ -369,7 +378,7 @@ bot.action("this_week", async (ctx) => {
     await sendWeekSchedule(ctx, userId, getMondayOfWeek(today));
 });
 bot.action("exams", async (ctx) => {
-    await ctx.answerCbQuery().catch(() => { });
+    ctx.answerCbQuery().catch(() => { });
     const userId = ctx.from.id;
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);

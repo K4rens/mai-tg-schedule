@@ -37,6 +37,12 @@ if (!BOT_TOKEN) {
 
 const bot = new Telegraf(BOT_TOKEN);
 
+// ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК ОШИБОК
+// Гарантирует, что бот больше НИКОГДА не упадет от ошибок Telegram (как "query is too old")
+bot.catch((err, ctx) => {
+  console.error(`[Global Error] Ошибка в апдейте ${ctx.updateType}:`, err);
+});
+
 function normalizeGroupName(input: string): string {
   let text = input.trim().toUpperCase();
   const latToCyr: Record<string, string> = {
@@ -58,6 +64,11 @@ function normalizeGroupName(input: string): string {
     .map((char) => latToCyr[char] || char)
     .join("");
   text = text.replace(/^([А-Я]\d{1,2})0-/, "$1О-");
+
+  // ИСПРАВЛЕНИЕ: Сайт МАИ требует маленькую букву "а" для таких групп.
+  // Если оставить "АА", МАИ отдаст пустую страницу без пар.
+  text = text.replace(/АА-(\d{2})$/, "Аа-$1");
+
   return text;
 }
 
@@ -297,8 +308,9 @@ bot.on("text", async (ctx) => {
   await sendDaySchedule(ctx, userId);
 });
 
+// Кнопки теперь мгновенно отвечают Телеграму без `await`, чтобы не было таймаутов
 bot.action("prev_day", async (ctx) => {
-  await ctx.answerCbQuery().catch(() => {});
+  ctx.answerCbQuery().catch(() => {});
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name).catch(
     () => {},
@@ -321,7 +333,7 @@ bot.action("prev_day", async (ctx) => {
 });
 
 bot.action("next_day", async (ctx) => {
-  await ctx.answerCbQuery().catch(() => {});
+  ctx.answerCbQuery().catch(() => {});
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name).catch(
     () => {},
@@ -344,7 +356,7 @@ bot.action("next_day", async (ctx) => {
 });
 
 bot.action("today", async (ctx) => {
-  await ctx.answerCbQuery().catch(() => {});
+  ctx.answerCbQuery().catch(() => {});
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name).catch(
     () => {},
@@ -367,7 +379,7 @@ bot.action("today", async (ctx) => {
 });
 
 bot.action("week", async (ctx) => {
-  await ctx.answerCbQuery().catch(() => {});
+  ctx.answerCbQuery().catch(() => {});
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name).catch(
     () => {},
@@ -378,7 +390,7 @@ bot.action("week", async (ctx) => {
 });
 
 bot.action("prev_week", async (ctx) => {
-  await ctx.answerCbQuery().catch(() => {});
+  ctx.answerCbQuery().catch(() => {});
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name).catch(
     () => {},
@@ -392,7 +404,7 @@ bot.action("prev_week", async (ctx) => {
 });
 
 bot.action("next_week", async (ctx) => {
-  await ctx.answerCbQuery().catch(() => {});
+  ctx.answerCbQuery().catch(() => {});
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name).catch(
     () => {},
@@ -406,7 +418,7 @@ bot.action("next_week", async (ctx) => {
 });
 
 bot.action("this_week", async (ctx) => {
-  await ctx.answerCbQuery().catch(() => {});
+  ctx.answerCbQuery().catch(() => {});
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name).catch(
     () => {},
@@ -420,7 +432,7 @@ bot.action("this_week", async (ctx) => {
 });
 
 bot.action("exams", async (ctx) => {
-  await ctx.answerCbQuery().catch(() => {});
+  ctx.answerCbQuery().catch(() => {});
   const userId = ctx.from!.id;
   incrementUserStats(userId, ctx.from!.username, ctx.from!.first_name).catch(
     () => {},
