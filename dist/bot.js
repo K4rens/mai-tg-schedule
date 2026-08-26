@@ -46,6 +46,21 @@ if (!BOT_TOKEN) {
     process.exit(1);
 }
 const bot = new telegraf_1.Telegraf(BOT_TOKEN);
+// --- ТОТАЛЬНОЕ ЛОГИРОВАНИЕ ВСЕХ ДЕЙСТВИЙ ---
+bot.use(async (ctx, next) => {
+    const userName = ctx.from?.username
+        ? `@${ctx.from.username}`
+        : ctx.from?.first_name || "Unknown";
+    const userId = ctx.from?.id;
+    if (ctx.message && "text" in ctx.message) {
+        console.log(`💬 [СООБЩЕНИЕ] ${userName} (${userId}): ${ctx.message.text}`);
+    }
+    else if (ctx.callbackQuery && "data" in ctx.callbackQuery) {
+        console.log(`👆 [КНОПКА] ${userName} (${userId}) нажал: ${ctx.callbackQuery.data}`);
+    }
+    return next(); // Передаем запрос дальше в обработчики
+});
+// ------------------------------------------
 bot.catch((err, ctx) => {
     console.error(`[Global Error] Ошибка в апдейте ${ctx.updateType}:`, err);
 });
