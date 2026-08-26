@@ -15,7 +15,6 @@ let sessionPromise: Promise<string> | null = null;
 async function getSession(): Promise<string> {
   const now = Date.now();
   if (cachedSession && now < sessionExpiry) return cachedSession;
-
   if (sessionPromise) return sessionPromise;
 
   sessionPromise = (async () => {
@@ -54,29 +53,20 @@ function getWeekNumber(date: Date): number {
   const month = d.getMonth(); // 0-11
   const year = d.getFullYear();
 
-  // ХАК ДЛЯ ЛЕТА: Если сейчас Август (7), принудительно отдаем 1-ю неделю.
-  // Бот покажет расписание на начало сентября.
-  if (month === 7) {
-    return 1;
-  }
-
   let anchorDate: Date;
 
-  if (month >= 8 || month <= 0) {
-    // Осенний семестр (Сентябрь - Январь)
-    const startYear = month === 0 ? year - 1 : year;
-    anchorDate = new Date(startYear, 8, 1); // 1 сентября
+  if (month >= 7) {
+    // Начиная с августа (7) считаем, что идет Осенний семестр
+    anchorDate = new Date(year, 8, 1); // 1 сентября
   } else {
-    // Весенний семестр (Февраль - Июль)
+    // Весенний семестр
     anchorDate = new Date(year, 1, 9); // ~9 февраля
   }
 
-  // Сдвигаем якорь на понедельник
   const anchorDay = anchorDate.getDay();
   const anchorDiff = anchorDay === 0 ? -6 : 1 - anchorDay;
   anchorDate.setDate(anchorDate.getDate() + anchorDiff);
 
-  // Сдвигаем искомую дату на понедельник
   const targetDay = d.getDay();
   const targetDiff = targetDay === 0 ? -6 : 1 - targetDay;
   d.setDate(d.getDate() + targetDiff);
@@ -84,7 +74,7 @@ function getWeekNumber(date: Date): number {
   const diffMs = d.getTime() - anchorDate.getTime();
   const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
 
-  // Возвращаем минимум 1-ю неделю
+  // Возвращаем минимум 1-ю неделю, чтобы не было отрицательных
   return Math.max(1, 1 + diffWeeks);
 }
 
@@ -125,8 +115,6 @@ async function fetchFromMAI(
     }
 
     const html = await response.text();
-
-    // Если страница загрузилась, но пар нет (как сейчас летом для некоторых недель)
     if (!html.includes("step-item")) {
       return new Map();
     }
@@ -161,7 +149,6 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
       .text()
       .replace(/\u00A0/g, " ")
       .trim();
-
     const dayMatch = titleText.match(/^(\S+),/);
     const dayOfWeek = dayMatch ? DAY_MAP[dayMatch[1].toLowerCase()] : undefined;
     if (dayOfWeek === undefined) return;
@@ -170,7 +157,6 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
 
     $item.find(".step-content > .mb-4").each((_, lessonEl) => {
       const $lesson = $(lessonEl);
-
       const subjectRaw = $lesson.find("p.mb-2").text().trim();
       const subject = subjectRaw.replace(/\s*(ЛК|ПЗ|ЛР)\s*$/, "").trim();
       if (!subject) return;
@@ -196,7 +182,6 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
 
       const teacher =
         $lesson.find(".list-inline-item a").first().text().trim() || "";
-
       let room = "";
       $lesson.find(".list-inline-item").each((_, li) => {
         const $li = $(li);
@@ -220,7 +205,6 @@ function parseWholeWeek(html: string): Map<number, Lesson[]> {
 
     result.set(dayOfWeek, lessons);
   });
-
   return result;
 }
 
@@ -264,7 +248,6 @@ async function readFromDB(
     .single();
 
   if (!row) return null;
-
   const ageHours =
     (Date.now() - new Date(row.updated_at).getTime()) / (1000 * 60 * 60);
   return { data: objectToMap(row.data), ageHours };
@@ -277,7 +260,6 @@ async function saveToDB(
   existing?: Map<number, Lesson[]>,
 ): Promise<void> {
   const now = new Date().toISOString();
-
   if (existing) {
     if (lessonsEqual(fresh, existing)) {
       await supabase
@@ -293,12 +275,14 @@ async function saveToDB(
         .eq("week_number", weekNum);
     }
   } else {
-    await supabase.from("schedules").insert({
-      group_name: group,
-      week_number: weekNum,
-      data: mapToObject(fresh),
-      updated_at: now,
-    });
+    await supabase
+      .from("schedules")
+      .insert({
+        group_name: group,
+        week_number: weekNum,
+        data: mapToObject(fresh),
+        updated_at: now,
+      });
   }
 }
 
@@ -311,25 +295,22 @@ async function refreshInBackground(
     const fresh = await fetchFromMAI(group, weekNum);
     await saveToDB(group, weekNum, fresh, existing);
   } catch (err: any) {
-    console.log(
-      `Фоновое обновление не удалось — ${group} неделя ${weekNum}: ${err.message}`,
-    );
+    // игнорим фоновые ошибки
   }
 }
 
-async function getWeekData(
+// ЭКСПОРТ ДЛЯ БОТА
+export async function getWeekData(
   group: string,
   weekNum: number,
 ): Promise<Map<number, Lesson[]>> {
   const cached = await readFromDB(group, weekNum);
-
   if (cached) {
     if (cached.ageHours >= TTL_HOURS) {
       refreshInBackground(group, weekNum, cached.data);
     }
     return cached.data;
   }
-
   const fresh = await fetchFromMAI(group, weekNum);
   await saveToDB(group, weekNum, fresh);
   return fresh;
@@ -346,7 +327,6 @@ export async function prefetchWeeksForGroup(
     currentWeek + 2,
     currentWeek + 3,
   ].slice(0, count + 1);
-
   await Promise.allSettled(
     weeks.map(async (weekNum) => {
       const cached = await readFromDB(group, weekNum);
@@ -366,7 +346,6 @@ export async function getSchedule(
   date: Date,
 ): Promise<Lesson[]> {
   if (process.env.USE_MOCK === "true") return [];
-
   const weekNum = getWeekNumber(date);
   const weekData = await getWeekData(group, weekNum);
   return weekData.get(date.getDay()) ?? [];
@@ -413,11 +392,9 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
   if (updatingExams.has(group)) {
     return updatingExams.get(group)!;
   }
-
   const promise = (async () => {
     const sessionWeeks = getSessionWeeks();
     const allExams: ExamEntry[] = [];
-
     for (const weekDate of sessionWeeks) {
       const weekNum = getWeekNumber(weekDate);
       try {
@@ -433,17 +410,14 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
               s.includes("ЭКЗАМЕН")
             );
           });
-
           if (examsOnly.length > 0) {
             const examDate = new Date(weekDate);
             const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
             examDate.setDate(weekDate.getDate() + diff);
-
             const dayNames = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
             const d = String(examDate.getDate()).padStart(2, "0");
             const m = String(examDate.getMonth() + 1).padStart(2, "0");
             const dateStr = `${dayNames[examDate.getDay()]} ~ ${d}.${m}`;
-
             for (const exam of examsOnly) {
               allExams.push({
                 date: dateStr,
@@ -460,7 +434,6 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
         continue;
       }
     }
-
     try {
       await supabase
         .from("exam_cache_meta")
@@ -468,9 +441,7 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
           { group_name: group, updated_at: new Date().toISOString() },
           { onConflict: "group_name" },
         );
-
       await supabase.from("exams").delete().eq("group_name", group);
-
       if (allExams.length > 0) {
         const inserts = allExams.map((e) => ({ group_name: group, ...e }));
         await supabase.from("exams").insert(inserts);
@@ -478,10 +449,8 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
     } catch (dbError) {
       console.error("Ошибка при сохранении экзаменов в БД:", dbError);
     }
-
     return allExams;
   })();
-
   updatingExams.set(group, promise);
   try {
     return await promise;
@@ -497,20 +466,16 @@ export async function getExamSchedule(group: string): Promise<ExamEntry[]> {
       .select("updated_at")
       .eq("group_name", group)
       .single();
-
     const CACHE_TTL = 24 * 60 * 60 * 1000;
-
     if (meta && Date.now() - new Date(meta.updated_at).getTime() < CACHE_TTL) {
       const { data: exams, error } = await supabase
         .from("exams")
         .select("date, subject, teacher, time, type, room")
         .eq("group_name", group);
-
       if (!error && exams && exams.length > 0) {
         return exams as ExamEntry[];
       }
     }
-
     return await forceUpdateExams(group);
   } catch (err) {
     return await forceUpdateExams(group);

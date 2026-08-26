@@ -44,7 +44,6 @@ function formatDayBlock(date: Date, lessons: Lesson[]): string {
     if (index < lessons.length - 1) {
       lines.push(`>`);
     }
-    
   });
 
   return lines.join("\n");
@@ -56,7 +55,7 @@ export function formatDaySchedule(
   lessons: Lesson[],
 ): string {
   const lines: string[] = [];
-  lines.push(escape(`📚${group}`));
+  lines.push(escape(`📚 ${group}`));
   lines.push("");
   lines.push(formatDayBlock(date, lessons));
   return lines.join("\n");
@@ -69,7 +68,8 @@ export function formatWeekSchedule(
   weekNumber: number,
 ): string {
   const lines: string[] = [];
-  lines.push(escape(`📚${group}`));
+  // Выводим номер недели в шапке, чтобы сообщения не были одинаковыми!
+  lines.push(escape(`📚 ${group} — Неделя ${weekNumber}`));
   lines.push("");
 
   weekData.forEach(({ date, lessons }) => {
@@ -85,8 +85,11 @@ export function formatError(error: unknown): string {
     if (error.message === "GROUP_NOT_FOUND") {
       return "❌ Группа не найдена\\. Проверьте правильность написания \\(например, М3О\\-318Бк\\-21\\)\\.";
     }
-    if (error.message === "FETCH_ERROR") {
-      return "⚠️ Не удалось достучаться до сайта МАИ, вероятно он сломался\\. Такое нередко бывает\\( Скоро эта проблема будет исправлена на уровне бота";
+    if (
+      error.message === "FETCH_ERROR" ||
+      error.message === "MAI_SITE_TIMEOUT"
+    ) {
+      return "⚠️ Не удалось достучаться до сайта МАИ, вероятно он сломался\\. Такое нередко бывает\\(";
     }
   }
 

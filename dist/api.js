@@ -36,6 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.getWeekData = getWeekData;
 exports.prefetchWeeksForGroup = prefetchWeeksForGroup;
 exports.getSchedule = getSchedule;
 exports.getWeekNumber = getWeekNumber;
@@ -81,32 +82,24 @@ function getWeekNumber(date) {
     d.setHours(0, 0, 0, 0);
     const month = d.getMonth(); // 0-11
     const year = d.getFullYear();
-    // ХАК ДЛЯ ЛЕТА: Если сейчас Август (7), принудительно отдаем 1-ю неделю.
-    // Бот покажет расписание на начало сентября.
-    if (month === 7) {
-        return 1;
-    }
     let anchorDate;
-    if (month >= 8 || month <= 0) {
-        // Осенний семестр (Сентябрь - Январь)
-        const startYear = month === 0 ? year - 1 : year;
-        anchorDate = new Date(startYear, 8, 1); // 1 сентября
+    if (month >= 7) {
+        // Начиная с августа (7) считаем, что идет Осенний семестр
+        anchorDate = new Date(year, 8, 1); // 1 сентября
     }
     else {
-        // Весенний семестр (Февраль - Июль)
+        // Весенний семестр
         anchorDate = new Date(year, 1, 9); // ~9 февраля
     }
-    // Сдвигаем якорь на понедельник
     const anchorDay = anchorDate.getDay();
     const anchorDiff = anchorDay === 0 ? -6 : 1 - anchorDay;
     anchorDate.setDate(anchorDate.getDate() + anchorDiff);
-    // Сдвигаем искомую дату на понедельник
     const targetDay = d.getDay();
     const targetDiff = targetDay === 0 ? -6 : 1 - targetDay;
     d.setDate(d.getDate() + targetDiff);
     const diffMs = d.getTime() - anchorDate.getTime();
     const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
-    // Возвращаем минимум 1-ю неделю
+    // Возвращаем минимум 1-ю неделю, чтобы не было отрицательных
     return Math.max(1, 1 + diffWeeks);
 }
 async function fetchFromMAI(group, weekNum) {
@@ -137,7 +130,6 @@ async function fetchFromMAI(group, weekNum) {
                 throw new Error("GROUP_NOT_FOUND");
         }
         const html = await response.text();
-        // Если страница загрузилась, но пар нет (как сейчас летом для некоторых недель)
         if (!html.includes("step-item")) {
             return new Map();
         }
@@ -278,7 +270,9 @@ async function saveToDB(group, weekNum, fresh, existing) {
         }
     }
     else {
-        await supabase.from("schedules").insert({
+        await supabase
+            .from("schedules")
+            .insert({
             group_name: group,
             week_number: weekNum,
             data: mapToObject(fresh),
@@ -292,9 +286,10 @@ async function refreshInBackground(group, weekNum, existing) {
         await saveToDB(group, weekNum, fresh, existing);
     }
     catch (err) {
-        console.log(`Фоновое обновление не удалось — ${group} неделя ${weekNum}: ${err.message}`);
+        // игнорим фоновые ошибки
     }
 }
+// ЭКСПОРТ ДЛЯ БОТА
 async function getWeekData(group, weekNum) {
     const cached = await readFromDB(group, weekNum);
     if (cached) {
