@@ -77,16 +77,37 @@ async function getSession() {
     return sessionPromise;
 }
 function getWeekNumber(date) {
-    const ANCHOR_DATE = new Date("2026-04-20");
-    const ANCHOR_WEEK = 11;
     const d = new Date(date);
     d.setHours(0, 0, 0, 0);
-    const day = d.getDay();
-    const diff = day === 0 ? -6 : 1 - day;
-    d.setDate(d.getDate() + diff);
-    const diffMs = d.getTime() - ANCHOR_DATE.getTime();
+    const month = d.getMonth(); // 0-11
+    const year = d.getFullYear();
+    // ХАК ДЛЯ ЛЕТА: Если сейчас Август (7), принудительно отдаем 1-ю неделю.
+    // Бот покажет расписание на начало сентября.
+    if (month === 7) {
+        return 1;
+    }
+    let anchorDate;
+    if (month >= 8 || month <= 0) {
+        // Осенний семестр (Сентябрь - Январь)
+        const startYear = month === 0 ? year - 1 : year;
+        anchorDate = new Date(startYear, 8, 1); // 1 сентября
+    }
+    else {
+        // Весенний семестр (Февраль - Июль)
+        anchorDate = new Date(year, 1, 9); // ~9 февраля
+    }
+    // Сдвигаем якорь на понедельник
+    const anchorDay = anchorDate.getDay();
+    const anchorDiff = anchorDay === 0 ? -6 : 1 - anchorDay;
+    anchorDate.setDate(anchorDate.getDate() + anchorDiff);
+    // Сдвигаем искомую дату на понедельник
+    const targetDay = d.getDay();
+    const targetDiff = targetDay === 0 ? -6 : 1 - targetDay;
+    d.setDate(d.getDate() + targetDiff);
+    const diffMs = d.getTime() - anchorDate.getTime();
     const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
-    return ANCHOR_WEEK + diffWeeks;
+    // Возвращаем минимум 1-ю неделю
+    return Math.max(1, 1 + diffWeeks);
 }
 async function fetchFromMAI(group, weekNum) {
     const encoded = encodeURIComponent(group);
@@ -116,8 +137,7 @@ async function fetchFromMAI(group, weekNum) {
                 throw new Error("GROUP_NOT_FOUND");
         }
         const html = await response.text();
-        // ИСПРАВЛЕНИЕ: Если на сайте МАИ страница загрузилась, но пар нет (как сейчас летом)
-        // мы больше не крашимся, а просто возвращаем пустую неделю
+        // Если страница загрузилась, но пар нет (как сейчас летом для некоторых недель)
         if (!html.includes("step-item")) {
             return new Map();
         }
@@ -308,7 +328,7 @@ async function prefetchWeeksForGroup(group, currentWeek, count = 3) {
 }
 async function getSchedule(group, date) {
     if (process.env.USE_MOCK === "true")
-        return getMockSchedule(group, date);
+        return [];
     const weekNum = getWeekNumber(date);
     const weekData = await getWeekData(group, weekNum);
     return weekData.get(date.getDay()) ?? [];
@@ -435,7 +455,4 @@ async function getExamSchedule(group) {
     catch (err) {
         return await forceUpdateExams(group);
     }
-}
-function getMockSchedule(group, date) {
-    return [];
 }
