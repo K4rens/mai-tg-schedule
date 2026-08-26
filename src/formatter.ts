@@ -69,7 +69,7 @@ export function formatWeekSchedule(
 ): string {
   const lines: string[] = [];
   // Выводим номер недели в шапке, чтобы сообщения не были одинаковыми!
-  lines.push(escape(`📚 ${group} — Неделя ${weekNumber}`));
+  lines.push(escape(`📚 ${group}`));
   lines.push("");
 
   weekData.forEach(({ date, lessons }) => {

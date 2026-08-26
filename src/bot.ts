@@ -8,7 +8,7 @@ import {
   prefetchWeeksForGroup,
   getExamSchedule,
   forceUpdateExams,
-  getWeekData, // Добавили прямой импорт целой недели
+  getWeekData,
 } from "./api";
 import {
   formatDaySchedule,
@@ -63,6 +63,17 @@ function normalizeGroupName(input: string): string {
 
 const GROUP_REGEX =
   /^[А-ЯA-Z]{1,3}\d{1,2}[А-ЯA-Z0]{1,2}-\d{3}[А-ЯA-Zа-яa-z]{1,3}-\d{2}$/i;
+
+// --- МАШИНА ВРЕМЕНИ ДЛЯ ЛЕТА ---
+// Если сейчас август, бот делает вид, что сейчас 1 сентября
+function getActualDate(): Date {
+  const d = new Date();
+  if (d.getMonth() === 7) {
+    // 7 это Август
+    d.setMonth(8, 1); // Ставим 1 сентября
+  }
+  return d;
+}
 
 function navKeyboard(mode: "day" | "week" = "day") {
   if (mode === "day") {
@@ -133,7 +144,6 @@ async function sendWeekSchedule(
   }
   try {
     const weekNum = getWeekNumber(weekStart);
-    // Берем данные за неделю ОДНИМ запросом вместо 7
     const weekMap = await getWeekData(state.group, weekNum);
 
     const weekData: { date: Date; lessons: Lesson[] }[] = [];
@@ -241,7 +251,9 @@ bot.command("today", async (ctx) => {
   ).catch(() => {});
   const state = await getUser(ctx.from!.id);
   if (!state) return ctx.reply("Сначала введите группу.");
-  await updateDate(ctx.from!.id, new Date());
+
+  const today = getActualDate();
+  await updateDate(ctx.from!.id, today);
   await sendDaySchedule(ctx, ctx.from!.id);
 });
 
@@ -253,7 +265,8 @@ bot.command("week", async (ctx) => {
   ).catch(() => {});
   const state = await getUser(ctx.from!.id);
   if (!state) return ctx.reply("Сначала введите группу.");
-  const monday = getMondayOfWeek(new Date());
+
+  const monday = getMondayOfWeek(getActualDate());
   await sendWeekSchedule(ctx, ctx.from!.id, monday);
 });
 
@@ -273,7 +286,7 @@ bot.on("text", async (ctx) => {
   }
 
   const normalizedGroup = normalizeGroupName(rawText);
-  await setUser(userId, normalizedGroup, new Date());
+  await setUser(userId, normalizedGroup, getActualDate());
 
   forceUpdateExams(normalizedGroup).catch(() => {});
 
@@ -281,13 +294,11 @@ bot.on("text", async (ctx) => {
     `✅ Группа ${normalizedGroup} сохранена. Загружаю расписание...`,
   );
 
-  const currentWeek = getWeekNumber(new Date());
+  const currentWeek = getWeekNumber(getActualDate());
   prefetchWeeksForGroup(normalizedGroup, currentWeek, 3).catch(() => {});
 
   await sendDaySchedule(ctx, userId);
 });
-
-// === ВАЖНО: Добавлено .catch(() => {}) для предотвращения крашей из-за Telegram ===
 
 bot.action("prev_day", async (ctx) => {
   await ctx.answerCbQuery().catch(() => {});
@@ -343,7 +354,8 @@ bot.action("today", async (ctx) => {
   );
   const state = await getUser(userId);
   if (!state) return;
-  const today = new Date();
+
+  const today = getActualDate();
   await updateDate(userId, today);
   try {
     const lessons = await getSchedule(state.group, today);
@@ -404,7 +416,8 @@ bot.action("this_week", async (ctx) => {
   );
   const state = await getUser(userId);
   if (!state) return;
-  const today = new Date();
+
+  const today = getActualDate();
   await updateDate(userId, today);
   await sendWeekSchedule(ctx, userId, getMondayOfWeek(today));
 });

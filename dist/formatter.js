@@ -54,7 +54,7 @@ function formatDaySchedule(group, date, lessons) {
 function formatWeekSchedule(group, startDate, weekData, weekNumber) {
     const lines = [];
     // Выводим номер недели в шапке, чтобы сообщения не были одинаковыми!
-    lines.push(escape(`📚 ${group} — Неделя ${weekNumber}`));
+    lines.push(escape(`📚 ${group}`));
     lines.push("");
     weekData.forEach(({ date, lessons }) => {
         lines.push(formatDayBlock(date, lessons));

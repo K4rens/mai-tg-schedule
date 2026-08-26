@@ -83,12 +83,13 @@ function getWeekNumber(date) {
     const month = d.getMonth(); // 0-11
     const year = d.getFullYear();
     let anchorDate;
-    if (month >= 7) {
-        // Начиная с августа (7) считаем, что идет Осенний семестр
-        anchorDate = new Date(year, 8, 1); // 1 сентября
+    if (month >= 8 || month <= 0) {
+        // Осенний семестр (Сентябрь - Январь)
+        const startYear = month === 0 ? year - 1 : year;
+        anchorDate = new Date(startYear, 8, 1); // 1 сентября
     }
     else {
-        // Весенний семестр
+        // Весенний семестр (Февраль - Август)
         anchorDate = new Date(year, 1, 9); // ~9 февраля
     }
     const anchorDay = anchorDate.getDay();
@@ -99,8 +100,8 @@ function getWeekNumber(date) {
     d.setDate(d.getDate() + targetDiff);
     const diffMs = d.getTime() - anchorDate.getTime();
     const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
-    // Возвращаем минимум 1-ю неделю, чтобы не было отрицательных
-    return Math.max(1, 1 + diffWeeks);
+    // Никаких хаков для августа, просто честная математика
+    return 1 + diffWeeks;
 }
 async function fetchFromMAI(group, weekNum) {
     const encoded = encodeURIComponent(group);
@@ -285,11 +286,8 @@ async function refreshInBackground(group, weekNum, existing) {
         const fresh = await fetchFromMAI(group, weekNum);
         await saveToDB(group, weekNum, fresh, existing);
     }
-    catch (err) {
-        // игнорим фоновые ошибки
-    }
+    catch (err) { }
 }
-// ЭКСПОРТ ДЛЯ БОТА
 async function getWeekData(group, weekNum) {
     const cached = await readFromDB(group, weekNum);
     if (cached) {
