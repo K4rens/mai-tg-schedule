@@ -361,7 +361,7 @@ function getSessionWeeks(currentDate: Date = new Date()): Date[] {
   if (currentMonth >= 8 || currentMonth <= 1) {
     const startYear = currentMonth <= 1 ? currentYear - 1 : currentYear;
     const start = new Date(startYear, 11, 15);
-    const end = new Date(startYear + 1, 1, 1);
+    const end = new Date(startYear + 1, 1, 15);
     let current = getMonday(start);
     while (current < end) {
       weeks.push(new Date(current));

@@ -69,7 +69,7 @@ function formatDaySchedule(group, date, lessons) {
 }
 function formatWeekSchedule(group, startDate, weekData, weekNumber) {
     const lines = [];
-    lines.push(escape(`📚 ${group} — Неделя ${weekNumber}`));
+    lines.push(escape(`📚 ${group}`));
     lines.push("");
     weekData.forEach(({ date, lessons }) => {
         lines.push(formatDayBlock(date, lessons));
