@@ -82,21 +82,19 @@ async function fetchFromMAI(
   group: string,
   weekNum: number,
   retries = 3,
-  delayMs = 1500,
+  delayMs = 1500
 ): Promise<Map<number, Lesson[]>> {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       return await _fetchFromMAIOnce(group, weekNum);
     } catch (err: any) {
-      console.log(
-        `⚠️ Попытка ${attempt}/${retries} не удалась для ${group} (неделя ${weekNum}): ${err.message}`,
-      );
-
+      console.log(`⚠️ Попытка ${attempt}/${retries} не удалась для ${group} (неделя ${weekNum}): ${err.message}`);
+      
       // Если это последняя попытка или группа реально не найдена (302 редирект), пробрасываем ошибку дальше
       if (attempt === retries || err.message === "GROUP_NOT_FOUND") {
         throw err;
       }
-
+      
       // Ждем перед следующим запросом
       await new Promise((r) => setTimeout(r, delayMs));
     }
@@ -133,7 +131,7 @@ async function _fetchFromMAIOnce(
       });
 
     let response = await doRequest(phpSessId);
-
+    
     if (response.status === 302) {
       cachedSession = null;
       sessionExpiry = 0;
@@ -148,7 +146,7 @@ async function _fetchFromMAIOnce(
     }
 
     const html = await response.text();
-
+    
     // --- ФИКС 2: Защита от левых страниц (заглушки провайдеров/Cloudflare) ---
     if (!html.includes("mb-4") && !html.includes("Расписание")) {
       throw new Error("INVALID_HTML_RESPONSE");

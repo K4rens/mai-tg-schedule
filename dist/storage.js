@@ -10,10 +10,8 @@ exports.updateLastStatsCounts = updateLastStatsCounts;
 exports.getAllUserIds = getAllUserIds;
 const supabase_js_1 = require("@supabase/supabase-js");
 const supabase = (0, supabase_js_1.createClient)(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
-// Возвращаем быструю память для сессий (намного надежнее и быстрее БД)
 const store = new Map();
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-// Очистка старых сессий каждый час (защита от утечки памяти)
 setInterval(() => {
     const now = Date.now();
     for (const [key, val] of store.entries()) {
@@ -22,21 +20,49 @@ setInterval(() => {
         }
     }
 }, 60 * 60 * 1000);
-function getUser(userId) {
+function getActualDate() {
+    const d = new Date();
+    if (d.getMonth() === 7)
+        d.setMonth(8, 1);
+    return d;
+}
+async function getUser(userId) {
     const entry = store.get(userId);
     if (entry) {
         entry.timestamp = Date.now();
         return entry.state;
     }
+    // ФИКС: Восстанавливаем из БД
+    try {
+        const { data } = await supabase
+            .from("users")
+            .select("selected_group")
+            .eq("user_id", userId)
+            .single();
+        if (data && data.selected_group) {
+            const state = { group: data.selected_group, currentDate: getActualDate() };
+            store.set(userId, { state, timestamp: Date.now() });
+            return state;
+        }
+    }
+    catch (err) { }
     return undefined;
 }
-function setUser(userId, group, date) {
+async function setUser(userId, group, date) {
     store.set(userId, {
         state: { group, currentDate: new Date(date) },
         timestamp: Date.now(),
     });
+    // ФИКС: Сохраняем группу навсегда
+    try {
+        await supabase
+            .from("users")
+            .update({ selected_group: group })
+            .eq("user_id", userId);
+    }
+    catch (err) { }
 }
-function updateDate(userId, date) {
+async function updateDate(userId, date) {
     const entry = store.get(userId);
     if (entry) {
         entry.state.currentDate = new Date(date);
@@ -46,7 +72,6 @@ function updateDate(userId, date) {
 function deleteUser(userId) {
     store.delete(userId);
 }
-// Статистика всё еще хранится в БД
 async function incrementUserStats(userId, username, firstName) {
     try {
         const { data: existing } = await supabase
@@ -75,9 +100,7 @@ async function incrementUserStats(userId, username, firstName) {
             });
         }
     }
-    catch (err) {
-        console.error("Ошибка incrementUserStats:", err);
-    }
+    catch (err) { }
 }
 async function getStatsList() {
     const { data, error } = await supabase
@@ -99,21 +122,14 @@ async function updateLastStatsCounts() {
         const { data } = await supabase.from("users").select("*");
         if (!data || data.length === 0)
             return;
-        const updates = data.map((row) => ({
-            ...row,
-            last_stats_count: row.request_count,
-        }));
+        const updates = data.map((row) => ({ ...row, last_stats_count: row.request_count }));
         await supabase.from("users").upsert(updates);
     }
-    catch (err) {
-        console.error("Ошибка updateLastStatsCounts:", err);
-    }
+    catch (err) { }
 }
 async function getAllUserIds() {
     const { data, error } = await supabase.from("users").select("user_id");
-    if (error || !data) {
-        console.error("Ошибка получения списка пользователей:", error);
+    if (error || !data)
         return [];
-    }
     return data.map((row) => row.user_id);
 }

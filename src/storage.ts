@@ -11,40 +11,65 @@ interface CacheEntry {
   timestamp: number;
 }
 
-// Возвращаем быструю память для сессий (намного надежнее и быстрее БД)
 const store = new Map<number, CacheEntry>();
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-// Очистка старых сессий каждый час (защита от утечки памяти)
-setInterval(
-  () => {
-    const now = Date.now();
-    for (const [key, val] of store.entries()) {
-      if (now - val.timestamp > CACHE_TTL_MS) {
-        store.delete(key);
-      }
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, val] of store.entries()) {
+    if (now - val.timestamp > CACHE_TTL_MS) {
+      store.delete(key);
     }
-  },
-  60 * 60 * 1000,
-);
+  }
+}, 60 * 60 * 1000);
 
-export function getUser(userId: number): UserState | undefined {
+function getActualDate(): Date {
+  const d = new Date();
+  if (d.getMonth() === 7) d.setMonth(8, 1);
+  return d;
+}
+
+export async function getUser(userId: number): Promise<UserState | undefined> {
   const entry = store.get(userId);
   if (entry) {
     entry.timestamp = Date.now();
     return entry.state;
   }
+
+  // ФИКС: Восстанавливаем из БД
+  try {
+    const { data } = await supabase
+      .from("users")
+      .select("selected_group")
+      .eq("user_id", userId)
+      .single();
+
+    if (data && data.selected_group) {
+      const state = { group: data.selected_group, currentDate: getActualDate() };
+      store.set(userId, { state, timestamp: Date.now() });
+      return state;
+    }
+  } catch (err) {}
+
   return undefined;
 }
 
-export function setUser(userId: number, group: string, date: Date): void {
+export async function setUser(userId: number, group: string, date: Date): Promise<void> {
   store.set(userId, {
     state: { group, currentDate: new Date(date) },
     timestamp: Date.now(),
   });
+
+  // ФИКС: Сохраняем группу навсегда
+  try {
+    await supabase
+      .from("users")
+      .update({ selected_group: group })
+      .eq("user_id", userId);
+  } catch (err) {}
 }
 
-export function updateDate(userId: number, date: Date): void {
+export async function updateDate(userId: number, date: Date): Promise<void> {
   const entry = store.get(userId);
   if (entry) {
     entry.state.currentDate = new Date(date);
@@ -56,7 +81,6 @@ export function deleteUser(userId: number): void {
   store.delete(userId);
 }
 
-// Статистика всё еще хранится в БД
 export async function incrementUserStats(
   userId: number,
   username?: string,
@@ -88,20 +112,10 @@ export async function incrementUserStats(
         last_stats_count: 0,
       });
     }
-  } catch (err) {
-    console.error("Ошибка incrementUserStats:", err);
-  }
+  } catch (err) {}
 }
 
-export async function getStatsList(): Promise<
-  {
-    userId: number;
-    username?: string;
-    firstName: string;
-    count: number;
-    lastCount: number;
-  }[]
-> {
+export async function getStatsList(): Promise<any[]> {
   const { data, error } = await supabase
     .from("users")
     .select("user_id, username, first_name, request_count, last_stats_count")
@@ -122,25 +136,13 @@ export async function updateLastStatsCounts(): Promise<void> {
   try {
     const { data } = await supabase.from("users").select("*");
     if (!data || data.length === 0) return;
-
-    const updates = data.map((row) => ({
-      ...row,
-      last_stats_count: row.request_count,
-    }));
-
+    const updates = data.map((row) => ({ ...row, last_stats_count: row.request_count }));
     await supabase.from("users").upsert(updates);
-  } catch (err) {
-    console.error("Ошибка updateLastStatsCounts:", err);
-  }
+  } catch (err) {}
 }
 
 export async function getAllUserIds(): Promise<number[]> {
   const { data, error } = await supabase.from("users").select("user_id");
-
-  if (error || !data) {
-    console.error("Ошибка получения списка пользователей:", error);
-    return [];
-  }
-
+  if (error || !data) return [];
   return data.map((row) => row.user_id);
 }
