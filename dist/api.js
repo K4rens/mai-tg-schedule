@@ -101,7 +101,26 @@ function getWeekNumber(date) {
     const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
     return Math.max(1, 1 + diffWeeks);
 }
-async function fetchFromMAI(group, weekNum) {
+// Обертка с логикой повторных попыток (Retry)
+async function fetchFromMAI(group, weekNum, retries = 3, delayMs = 1500) {
+    for (let attempt = 1; attempt <= retries; attempt++) {
+        try {
+            return await _fetchFromMAIOnce(group, weekNum);
+        }
+        catch (err) {
+            console.log(`⚠️ Попытка ${attempt}/${retries} не удалась для ${group} (неделя ${weekNum}): ${err.message}`);
+            // Если это последняя попытка или группа реально не найдена (302 редирект), пробрасываем ошибку дальше
+            if (attempt === retries || err.message === "GROUP_NOT_FOUND") {
+                throw err;
+            }
+            // Ждем перед следующим запросом
+            await new Promise((r) => setTimeout(r, delayMs));
+        }
+    }
+    throw new Error("MAI_SITE_TIMEOUT");
+}
+// Функция одиночного запроса с защитой от сломанного кэша
+async function _fetchFromMAIOnce(group, weekNum) {
     const encoded = encodeURIComponent(group);
     const url = `https://mai.ru/education/studies/schedule/index.php?group=${encoded}&week=${weekNum}`;
     const phpSessId = await getSession();
@@ -128,7 +147,16 @@ async function fetchFromMAI(group, weekNum) {
             if (response.status === 302)
                 throw new Error("GROUP_NOT_FOUND");
         }
+        // --- ФИКС 1: Защита от ошибок сервера МАИ (502, 504 и тд) ---
+        if (!response.ok) {
+            throw new Error(`MAI_SERVER_ERROR_${response.status}`);
+        }
         const html = await response.text();
+        // --- ФИКС 2: Защита от левых страниц (заглушки провайдеров/Cloudflare) ---
+        if (!html.includes("mb-4") && !html.includes("Расписание")) {
+            throw new Error("INVALID_HTML_RESPONSE");
+        }
+        // Если страница МАИ нормальная, но пар реально нет - возвращаем пустую неделю
         if (!html.includes("step-item")) {
             return new Map();
         }
