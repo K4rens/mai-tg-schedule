@@ -358,7 +358,7 @@ bot.action("prev_day", async (ctx) => {
     () => {},
   );
   const state = await getUser(userId);
-  if (!state) return;
+  if (!state) return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => {});
   const newDate = new Date(state.currentDate);
   newDate.setDate(newDate.getDate() - 1);
   await updateDate(userId, newDate);
@@ -381,7 +381,7 @@ bot.action("next_day", async (ctx) => {
     () => {},
   );
   const state = await getUser(userId);
-  if (!state) return;
+  if (!state) return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => {});
   const newDate = new Date(state.currentDate);
   newDate.setDate(newDate.getDate() + 1);
   await updateDate(userId, newDate);
@@ -404,7 +404,7 @@ bot.action("today", async (ctx) => {
     () => {},
   );
   const state = await getUser(userId);
-  if (!state) return;
+  if (!state) return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => {});
 
   const today = getActualDate();
   await updateDate(userId, today);
@@ -427,7 +427,7 @@ bot.action("week", async (ctx) => {
     () => {},
   );
   const state = await getUser(userId);
-  if (!state) return;
+  if (!state) return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => {});
   await sendWeekSchedule(ctx, userId, getMondayOfWeek(state.currentDate));
 });
 
@@ -438,7 +438,7 @@ bot.action("prev_week", async (ctx) => {
     () => {},
   );
   const state = await getUser(userId);
-  if (!state) return;
+  if (!state) return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => {});
   const monday = getMondayOfWeek(state.currentDate);
   monday.setDate(monday.getDate() - 7);
   await updateDate(userId, monday);
@@ -452,7 +452,7 @@ bot.action("next_week", async (ctx) => {
     () => {},
   );
   const state = await getUser(userId);
-  if (!state) return;
+  if (!state) return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => {});
   const monday = getMondayOfWeek(state.currentDate);
   monday.setDate(monday.getDate() + 7);
   await updateDate(userId, monday);
@@ -466,7 +466,7 @@ bot.action("this_week", async (ctx) => {
     () => {},
   );
   const state = await getUser(userId);
-  if (!state) return;
+  if (!state) return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => {});
 
   const today = getActualDate();
   await updateDate(userId, today);
