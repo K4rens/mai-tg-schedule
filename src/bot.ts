@@ -346,7 +346,7 @@ bot.on("text", async (ctx) => {
   );
 
   const currentWeek = getWeekNumber(getActualDate());
-  prefetchWeeksForGroup(normalizedGroup, currentWeek, 3).catch(() => {});
+  prefetchWeeksForGroup(normalizedGroup, currentWeek, 1).catch(() => {});
 
   await sendDaySchedule(ctx, userId);
 });

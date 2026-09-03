@@ -81,7 +81,7 @@ function getWeekNumber(date: Date): number {
 async function fetchFromMAI(
   group: string,
   weekNum: number,
-  retries = 3,
+  retries = 5,
   delayMs = 1500
 ): Promise<Map<number, Lesson[]>> {
   for (let attempt = 1; attempt <= retries; attempt++) {
