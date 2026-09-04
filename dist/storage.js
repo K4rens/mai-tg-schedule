@@ -53,14 +53,33 @@ async function setUser(userId, group, date) {
         state: { group, currentDate: new Date(date) },
         timestamp: Date.now(),
     });
-    // ФИКС: Сохраняем группу навсегда
     try {
-        await supabase
+        // Проверяем, существует ли уже юзер в БД
+        const { data } = await supabase
             .from("users")
-            .update({ selected_group: group })
-            .eq("user_id", userId);
+            .select("user_id")
+            .eq("user_id", userId)
+            .single();
+        if (data) {
+            // Если есть — просто обновляем его группу
+            await supabase
+                .from("users")
+                .update({ selected_group: group })
+                .eq("user_id", userId);
+        }
+        else {
+            // Если нет — создаем его с нуля сразу с группой
+            await supabase.from("users").insert({
+                user_id: userId,
+                selected_group: group,
+                request_count: 1,
+                last_stats_count: 0,
+            });
+        }
     }
-    catch (err) { }
+    catch (err) {
+        console.error("Ошибка сохранения группы в БД:", err);
+    }
 }
 async function updateDate(userId, date) {
     const entry = store.get(userId);

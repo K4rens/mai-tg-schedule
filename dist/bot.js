@@ -297,7 +297,7 @@ bot.on("text", async (ctx) => {
     (0, api_1.forceUpdateExams)(normalizedGroup).catch(() => { });
     await ctx.reply(`✅ Группа ${normalizedGroup} сохранена. Загружаю расписание...`);
     const currentWeek = (0, api_1.getWeekNumber)(getActualDate());
-    (0, api_1.prefetchWeeksForGroup)(normalizedGroup, currentWeek, 3).catch(() => { });
+    (0, api_1.prefetchWeeksForGroup)(normalizedGroup, currentWeek, 1).catch(() => { });
     await sendDaySchedule(ctx, userId);
 });
 bot.action("prev_day", async (ctx) => {
@@ -306,7 +306,7 @@ bot.action("prev_day", async (ctx) => {
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
     if (!state)
-        return;
+        return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => { });
     const newDate = new Date(state.currentDate);
     newDate.setDate(newDate.getDate() - 1);
     await (0, storage_1.updateDate)(userId, newDate);
@@ -328,7 +328,7 @@ bot.action("next_day", async (ctx) => {
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
     if (!state)
-        return;
+        return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => { });
     const newDate = new Date(state.currentDate);
     newDate.setDate(newDate.getDate() + 1);
     await (0, storage_1.updateDate)(userId, newDate);
@@ -350,7 +350,7 @@ bot.action("today", async (ctx) => {
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
     if (!state)
-        return;
+        return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => { });
     const today = getActualDate();
     await (0, storage_1.updateDate)(userId, today);
     try {
@@ -371,7 +371,7 @@ bot.action("week", async (ctx) => {
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
     if (!state)
-        return;
+        return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => { });
     await sendWeekSchedule(ctx, userId, getMondayOfWeek(state.currentDate));
 });
 bot.action("prev_week", async (ctx) => {
@@ -380,7 +380,7 @@ bot.action("prev_week", async (ctx) => {
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
     if (!state)
-        return;
+        return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => { });
     const monday = getMondayOfWeek(state.currentDate);
     monday.setDate(monday.getDate() - 7);
     await (0, storage_1.updateDate)(userId, monday);
@@ -392,7 +392,7 @@ bot.action("next_week", async (ctx) => {
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
     if (!state)
-        return;
+        return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => { });
     const monday = getMondayOfWeek(state.currentDate);
     monday.setDate(monday.getDate() + 7);
     await (0, storage_1.updateDate)(userId, monday);
@@ -404,7 +404,7 @@ bot.action("this_week", async (ctx) => {
     (0, storage_1.incrementUserStats)(userId, ctx.from.username, ctx.from.first_name).catch(() => { });
     const state = await (0, storage_1.getUser)(userId);
     if (!state)
-        return;
+        return ctx.answerCbQuery("Бот был перезапущен 🔄\nНапишите номер группы заново.", { show_alert: true }).catch(() => { });
     const today = getActualDate();
     await (0, storage_1.updateDate)(userId, today);
     await sendWeekSchedule(ctx, userId, getMondayOfWeek(today));

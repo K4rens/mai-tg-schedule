@@ -102,7 +102,7 @@ function getWeekNumber(date) {
     return Math.max(1, 1 + diffWeeks);
 }
 // Обертка с логикой повторных попыток (Retry)
-async function fetchFromMAI(group, weekNum, retries = 3, delayMs = 1500) {
+async function fetchFromMAI(group, weekNum, retries = 5, delayMs = 1500) {
     for (let attempt = 1; attempt <= retries; attempt++) {
         try {
             return await _fetchFromMAIOnce(group, weekNum);
