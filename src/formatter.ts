@@ -29,15 +29,15 @@ function formatDayBlock(date: Date, lessons: Lesson[]): string {
       .replace(/\s+/g, " ")
       .trim();
 
-    // --- ТОЧЕЧНЫЙ ХАК ДЛЯ ИНДИВИДУАЛЬНЫХ ТРАЕКТОРИЙ ---
+
     if (
       cleanSubject.startsWith("Занятие в группах индивидуальных траекторий.")
     ) {
       const parts = cleanSubject.split(". ");
       if (parts.length >= 2) {
-        // Выводим первую часть с точкой
+
         lines.push(`>${escape(parts[0] + ".")}`);
-        // Выводим вторую часть на новой строке
+
         lines.push(`>${escape(parts.slice(1).join(". "))}`);
       } else {
         lines.push(`>${escape(cleanSubject)}`);
@@ -45,7 +45,7 @@ function formatDayBlock(date: Date, lessons: Lesson[]): string {
     } else {
       lines.push(`>${escape(cleanSubject)}`);
     }
-    // -------------------------------------------------
+
 
     if (lesson.teacher && lesson.teacher.trim() !== "") {
       const cleanTeacher = lesson.teacher
@@ -142,10 +142,11 @@ export function formatExamsSchedule(group: string, exams: any[]): string {
         .replace(/(?:\s*Экзамен|\s*Зачёт|\s*Зачет|\s*Консультация)+\s*$/i, "")
         .trim();
 
-      const typeAndTime = `${exam.time} ~ ${exam.type}`;
-      lines.push(`>${escapeMarkdown(typeAndTime)}`);
+      const typeAndTime = [exam.time, exam.type].filter(Boolean).join(" ~ ");
+      if (typeAndTime) {
+        lines.push(`>${escapeMarkdown(typeAndTime)}`);
+      }
 
-      // На всякий случай добавил этот же хак и в расписание экзаменов
       if (
         cleanSubject.startsWith("Занятие в группах индивидуальных траекторий.")
       ) {

@@ -50,17 +50,17 @@ function getWeekNumber(date: Date): number {
   const d = new Date(date);
   d.setHours(0, 0, 0, 0);
 
-  const month = d.getMonth(); // 0-11
+  const month = d.getMonth(); 
   const year = d.getFullYear();
 
   let anchorDate: Date;
 
   if (month >= 7) {
-    // Начиная с августа (7) считаем, что идет Осенний семестр
-    anchorDate = new Date(year, 8, 1); // 1 сентября
+
+    anchorDate = new Date(year, 8, 1);
   } else {
-    // Весенний семестр
-    anchorDate = new Date(year, 1, 9); // ~9 февраля
+
+    anchorDate = new Date(year, 1, 9);
   }
 
   const anchorDay = anchorDate.getDay();
@@ -77,7 +77,7 @@ function getWeekNumber(date: Date): number {
   return Math.max(1, 1 + diffWeeks);
 }
 
-// Обертка с логикой повторных попыток (Retry)
+
 async function fetchFromMAI(
   group: string,
   weekNum: number,
@@ -90,19 +90,17 @@ async function fetchFromMAI(
     } catch (err: any) {
       console.log(`⚠️ Попытка ${attempt}/${retries} не удалась для ${group} (неделя ${weekNum}): ${err.message}`);
       
-      // Если это последняя попытка или группа реально не найдена (302 редирект), пробрасываем ошибку дальше
+
       if (attempt === retries || err.message === "GROUP_NOT_FOUND") {
         throw err;
       }
-      
-      // Ждем перед следующим запросом
+
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }
   throw new Error("MAI_SITE_TIMEOUT");
 }
 
-// Функция одиночного запроса с защитой от сломанного кэша
 async function _fetchFromMAIOnce(
   group: string,
   weekNum: number,
@@ -140,19 +138,17 @@ async function _fetchFromMAIOnce(
       if (response.status === 302) throw new Error("GROUP_NOT_FOUND");
     }
 
-    // --- ФИКС 1: Защита от ошибок сервера МАИ (502, 504 и тд) ---
+
     if (!response.ok) {
       throw new Error(`MAI_SERVER_ERROR_${response.status}`);
     }
 
     const html = await response.text();
     
-    // --- ФИКС 2: Защита от левых страниц (заглушки провайдеров/Cloudflare) ---
     if (!html.includes("mb-4") && !html.includes("Расписание")) {
       throw new Error("INVALID_HTML_RESPONSE");
     }
 
-    // Если страница МАИ нормальная, но пар реально нет - возвращаем пустую неделю
     if (!html.includes("step-item")) {
       return new Map();
     }
@@ -385,39 +381,159 @@ export async function getSchedule(
 
 export { getWeekNumber };
 
-function getMonday(date: Date): Date {
-  const d = new Date(date);
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  return new Date(d.setDate(diff));
-}
+async function fetchSessionFromMAI(
+  group: string,
+  retries = 5,
+  delayMs = 1500,
+): Promise<ExamEntry[]> {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      return await _fetchSessionFromMAIOnce(group);
+    } catch (err: any) {
+      console.log(
+        `⚠️ Попытка ${attempt}/${retries} (сессия) не удалась для ${group}: ${err.message}`,
+      );
 
-function getSessionWeeks(currentDate: Date = new Date()): Date[] {
-  const currentMonth = currentDate.getMonth();
-  const currentYear = currentDate.getFullYear();
-  const weeks: Date[] = [];
+      if (attempt === retries || err.message === "GROUP_NOT_FOUND") {
+        throw err;
+      }
 
-  if (currentMonth >= 8 || currentMonth <= 1) {
-    const startYear = currentMonth <= 1 ? currentYear - 1 : currentYear;
-    const start = new Date(startYear, 11, 15);
-    const end = new Date(startYear + 1, 1, 15);
-    let current = getMonday(start);
-    while (current < end) {
-      weeks.push(new Date(current));
-      current.setDate(current.getDate() + 7);
-    }
-  } else {
-    const start = new Date(currentYear, 4, 15);
-    const end = new Date(currentYear, 6, 15);
-    let current = getMonday(start);
-    while (current < end) {
-      weeks.push(new Date(current));
-      current.setDate(current.getDate() + 7);
+      await new Promise((r) => setTimeout(r, delayMs));
     }
   }
-  return weeks;
+  throw new Error("MAI_SITE_TIMEOUT");
 }
 
+async function _fetchSessionFromMAIOnce(group: string): Promise<ExamEntry[]> {
+  const encoded = encodeURIComponent(group);
+  const url = `https://mai.ru/education/studies/schedule/session/index.php?group=${encoded}`;
+  const phpSessId = await getSession();
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const doRequest = (sessId: string) =>
+      nodeFetch(url, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+          Accept:
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "ru-RU,ru;q=0.9",
+          Referer: "https://mai.ru/education/studies/schedule/session/groups.php",
+          Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=${sessId}; cookie_message=1`,
+        },
+        signal: controller.signal as any,
+        redirect: "manual",
+      });
+
+    let response = await doRequest(phpSessId);
+
+    if (response.status === 302) {
+      cachedSession = null;
+      sessionExpiry = 0;
+      const newSess = await getSession();
+      response = await doRequest(newSess);
+      if (response.status === 302) throw new Error("GROUP_NOT_FOUND");
+    }
+
+    if (!response.ok) {
+      throw new Error(`MAI_SERVER_ERROR_${response.status}`);
+    }
+
+    const html = await response.text();
+
+    if (!html.includes("Расписание")) {
+      throw new Error("INVALID_HTML_RESPONSE");
+    }
+
+    if (!html.includes("step-item")) {
+      return [];
+    }
+
+    return parseSessionSchedule(html);
+  } catch (err: any) {
+    if (err.name === "AbortError") throw new Error("MAI_SITE_TIMEOUT");
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export function parseSessionSchedule(html: string): ExamEntry[] {
+  const $ = cheerio.load(html);
+  const exams: ExamEntry[] = [];
+
+  $(".step-item").each((_, item) => {
+    const $item = $(item);
+    const dateStr = $item
+      .find(".step-title")
+      .first()
+      .text()
+      .replace(/\u00A0/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!dateStr) return;
+
+    $item.find(".step-content > .mb-4").each((_, examEl) => {
+      const $exam = $(examEl);
+      const $p = $exam.find("p.mb-2").first().clone();
+
+
+      const rawType = $p.find("span").text().trim();
+      $p.find("span").remove();
+
+      const subject = $p.text().replace(/\s+/g, " ").trim();
+      if (!subject) return;
+
+      const type =
+        rawType.replace(/^\((.*)\)$/, "$1").trim() || "Экзамен";
+
+      let time = "";
+      const teachers: string[] = [];
+      const rooms: string[] = [];
+
+      $exam.find(".list-inline-item").each((_, li) => {
+        const $li = $(li);
+        if ($li.find(".fa-map-marker-alt").length > 0) {
+          const roomText = $li.text().replace(/\s+/g, " ").trim();
+          if (roomText) rooms.push(roomText);
+          return;
+        }
+
+        const teacherLinks = $li.find("a");
+        if (teacherLinks.length > 0) {
+          teacherLinks.each((__, a) => {
+            const tName = $(a).text().replace(/\s+/g, " ").trim();
+            if (tName) teachers.push(tName);
+          });
+          return;
+        }
+
+        const text = $li.text().replace(/\s+/g, " ").trim();
+        if (!time && /\d{1,2}:\d{2}/.test(text)) {
+          time = text;
+        }
+      });
+
+      exams.push({
+        date: dateStr,
+        subject,
+        teacher: teachers.join(", "),
+        time,
+        type,
+        room: rooms.join(", "),
+      });
+    });
+  });
+
+  return exams;
+}
+
+const EXAM_TTL_HOURS = 6;
+const EMPTY_EXAM_TTL_MINUTES = 30;
 const updatingExams = new Map<string, Promise<ExamEntry[]>>();
 
 export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
@@ -425,66 +541,47 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
     return updatingExams.get(group)!;
   }
   const promise = (async () => {
-    console.log(`Загрузка экзаменов с МАИ: ${group}`);
-    const sessionWeeks = getSessionWeeks();
-    const allExams: ExamEntry[] = [];
-    for (const weekDate of sessionWeeks) {
-      const weekNum = getWeekNumber(weekDate);
-      try {
-        const weekSchedule = await fetchFromMAI(group, weekNum);
-        for (const [dayOfWeek, lessons] of weekSchedule.entries()) {
-          const examsOnly = lessons.filter((lesson) => {
-            const t = lesson.type.toUpperCase();
-            const s = lesson.subject.toUpperCase();
-            return (
-              t.includes("ЭКЗ") ||
-              t.includes("КОНС") ||
-              t.includes("ЗАЧ") ||
-              s.includes("ЭКЗАМЕН")
-            );
-          });
-          if (examsOnly.length > 0) {
-            const examDate = new Date(weekDate);
-            const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-            examDate.setDate(weekDate.getDate() + diff);
-            const dayNames = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
-            const d = String(examDate.getDate()).padStart(2, "0");
-            const m = String(examDate.getMonth() + 1).padStart(2, "0");
-            const dateStr = `${dayNames[examDate.getDay()]} ~ ${d}.${m}`;
-            for (const exam of examsOnly) {
-              allExams.push({
-                date: dateStr,
-                subject: exam.subject,
-                teacher: exam.teacher,
-                time: exam.time,
-                type: exam.type,
-                room: exam.room,
-              });
-            }
-          }
-        }
-      } catch (err) {
-        continue;
-      }
-    }
+    console.log(`Загрузка расписания сессии с МАИ: ${group}`);
+    const allExams = await fetchSessionFromMAI(group);
+
     try {
-      await supabase
+      const { error: metaError } = await supabase
         .from("exam_cache_meta")
         .upsert(
           { group_name: group, updated_at: new Date().toISOString() },
           { onConflict: "group_name" },
         );
-      await supabase.from("exams").delete().eq("group_name", group);
+      if (metaError) {
+        console.error("Ошибка сохранения exam_cache_meta:", metaError.message);
+      }
+
+      const { error: deleteError } = await supabase
+        .from("exams")
+        .delete()
+        .eq("group_name", group);
+      if (deleteError) {
+        console.error("Ошибка очистки exams:", deleteError.message);
+      }
+
       if (allExams.length > 0) {
         const inserts = allExams.map((e) => ({ group_name: group, ...e }));
-        await supabase.from("exams").insert(inserts);
+        const { error: insertError } = await supabase
+          .from("exams")
+          .insert(inserts);
+        if (insertError) {
+          console.error("Ошибка записи exams:", insertError.message);
+        }
       }
-      console.log(`БД: экзамены обновлены — ${group}`);
+      console.log(
+        `БД: экзамены обновлены — ${group} (найдено: ${allExams.length})`,
+      );
     } catch (dbError) {
       console.error("Ошибка при сохранении экзаменов в БД:", dbError);
     }
+
     return allExams;
   })();
+
   updatingExams.set(group, promise);
   try {
     return await promise;
@@ -495,24 +592,48 @@ export async function forceUpdateExams(group: string): Promise<ExamEntry[]> {
 
 export async function getExamSchedule(group: string): Promise<ExamEntry[]> {
   try {
-    const { data: meta } = await supabase
+    const { data: meta, error: metaError } = await supabase
       .from("exam_cache_meta")
       .select("updated_at")
       .eq("group_name", group)
-      .single();
-    const CACHE_TTL = 24 * 60 * 60 * 1000;
-    if (meta && Date.now() - new Date(meta.updated_at).getTime() < CACHE_TTL) {
-      const { data: exams, error } = await supabase
+      .maybeSingle();
+
+    if (!metaError && meta) {
+      const ageMs = Date.now() - new Date(meta.updated_at).getTime();
+      const ageHours = ageMs / (1000 * 60 * 60);
+      const ageMinutes = ageMs / (1000 * 60);
+
+      const { data: exams, error: examsError } = await supabase
         .from("exams")
         .select("date, subject, teacher, time, type, room")
-        .eq("group_name", group);
-      if (!error && exams && exams.length > 0) {
-        console.log(`БД: экзамены отданы из кэша — ${group}`);
-        return exams as ExamEntry[];
+        .eq("group_name", group)
+        .order("id", { ascending: true });
+
+      if (!examsError && exams) {
+        if (exams.length > 0) {
+          console.log(`БД (${ageHours.toFixed(1)}ч): экзамены из кэша — ${group}`);
+          if (ageHours >= EXAM_TTL_HOURS) {
+            console.log(`Фоновое обновление сессии запущено — ${group}`);
+            forceUpdateExams(group).catch((err) =>
+              console.log(
+                `Фоновое обновление сессии не удалось — ${group}: ${err.message}`,
+              ),
+            );
+          }
+          return exams as ExamEntry[];
+        }
+
+        if (ageMinutes < EMPTY_EXAM_TTL_MINUTES) {
+          console.log(
+            `БД (${ageMinutes.toFixed(0)}м): сессия пока пустая — ${group}`,
+          );
+          return [];
+        }
       }
     }
-    return await forceUpdateExams(group);
   } catch (err) {
-    return await forceUpdateExams(group);
+    console.error("Ошибка чтения экзаменов из БД:", err);
   }
+
+  return await forceUpdateExams(group);
 }

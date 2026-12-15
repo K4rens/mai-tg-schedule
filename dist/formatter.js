@@ -113,8 +113,10 @@ function formatExamsSchedule(group, exams) {
             cleanSubject = cleanSubject
                 .replace(/(?:\s*Экзамен|\s*Зачёт|\s*Зачет|\s*Консультация)+\s*$/i, "")
                 .trim();
-            const typeAndTime = `${exam.time} ~ ${exam.type}`;
-            lines.push(`>${escapeMarkdown(typeAndTime)}`);
+            const typeAndTime = [exam.time, exam.type].filter(Boolean).join(" ~ ");
+            if (typeAndTime) {
+                lines.push(`>${escapeMarkdown(typeAndTime)}`);
+            }
             // На всякий случай добавил этот же хак и в расписание экзаменов
             if (cleanSubject.startsWith("Занятие в группах индивидуальных траекторий.")) {
                 const parts = cleanSubject.split(". ");

@@ -420,19 +420,36 @@ bot.action("exams", async (ctx) => {
         await ctx.editMessageText("⏳ Загружаю расписание сессии...");
     }
     catch { }
-    const exams = await (0, api_1.getExamSchedule)(state.group);
-    const text = (0, formatter_1.formatExamsSchedule)(state.group, exams);
     try {
-        await ctx.editMessageText(text, {
-            parse_mode: "MarkdownV2",
-            ...examsKeyboard(),
-        });
+        const exams = await (0, api_1.getExamSchedule)(state.group);
+        const text = (0, formatter_1.formatExamsSchedule)(state.group, exams);
+        try {
+            await ctx.editMessageText(text, {
+                parse_mode: "MarkdownV2",
+                ...examsKeyboard(),
+            });
+        }
+        catch {
+            await ctx.reply(text, {
+                parse_mode: "MarkdownV2",
+                ...examsKeyboard(),
+            });
+        }
     }
-    catch {
-        await ctx.reply(text, {
-            parse_mode: "MarkdownV2",
-            ...examsKeyboard(),
-        });
+    catch (err) {
+        const errText = (0, formatter_1.formatError)(err);
+        try {
+            await ctx.editMessageText(errText, {
+                parse_mode: "MarkdownV2",
+                ...examsKeyboard(),
+            });
+        }
+        catch {
+            await ctx.reply(errText, {
+                parse_mode: "MarkdownV2",
+                ...examsKeyboard(),
+            });
+        }
     }
 });
 bot.launch({ dropPendingUpdates: true });
