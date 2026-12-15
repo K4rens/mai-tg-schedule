@@ -112,6 +112,54 @@ export function formatError(error: unknown): string {
   return "⚠️ Не удалось загрузить расписание\\. Попробуйте позже\\.";
 }
 
+const MONTHS_RU: Record<string, number> = {
+  января: 0,
+  февраля: 1,
+  марта: 2,
+  апреля: 3,
+  мая: 4,
+  июня: 5,
+  июля: 6,
+  августа: 7,
+  сентября: 8,
+  октября: 9,
+  ноября: 10,
+  декабря: 11,
+};
+
+function parseExamDateParts(dateStr: string): { month: number; day: number } | null {
+  const match = dateStr.toLowerCase().match(/(\d{1,2})\s+([а-яё]+)/);
+  if (!match) return null;
+  const day = parseInt(match[1], 10);
+  const month = MONTHS_RU[match[2]];
+  if (month === undefined || Number.isNaN(day)) return null;
+  return { month, day };
+}
+
+function parseStartMinutes(timeStr: string): number {
+  const match = (timeStr || "").match(/(\d{1,2}):(\d{2})/);
+  if (!match) return 0;
+  return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+}
+
+export function sortExamsChronologically<T extends { date: string; time?: string }>(
+  exams: T[],
+): T[] {
+  const parsed = exams.map((e) => parseExamDateParts(e.date));
+  const hasLateYear = parsed.some((p) => p !== null && p.month >= 10);
+  const hasEarlyYear = parsed.some((p) => p !== null && p.month <= 2);
+  const crossesNewYear = hasLateYear && hasEarlyYear;
+
+  const getKey = (item: T): number => {
+    const p = parseExamDateParts(item.date);
+    if (!p) return Number.MAX_SAFE_INTEGER;
+    const adjMonth = crossesNewYear && p.month <= 2 ? p.month + 12 : p.month;
+    return adjMonth * 100000 + p.day * 1500 + parseStartMinutes(item.time || "");
+  };
+
+  return [...exams].sort((a, b) => getKey(a) - getKey(b));
+}
+
 export function formatExamsSchedule(group: string, exams: any[]): string {
   const lines: string[] = [];
   lines.push(escapeMarkdown(`📅 Сессия и экзамены — ${group}`));
@@ -124,8 +172,10 @@ export function formatExamsSchedule(group: string, exams: any[]): string {
     return lines.join("\n");
   }
 
+  const sortedExams = sortExamsChronologically(exams);
+
   const grouped = new Map<string, any[]>();
-  exams.forEach((e) => {
+  sortedExams.forEach((e) => {
     if (!grouped.has(e.date)) grouped.set(e.date, []);
     grouped.get(e.date)!.push(e);
   });

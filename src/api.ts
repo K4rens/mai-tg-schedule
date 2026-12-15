@@ -3,6 +3,7 @@ import https from "https";
 import nodeFetch from "node-fetch";
 import { createClient } from "@supabase/supabase-js";
 import { Lesson, ExamEntry } from "./types";
+import { sortExamsChronologically } from "./formatter";
 
 // Сайт МАИ использует сертификат Минцифры (Russian Trusted Root CA),
 // которого нет в стандартном наборе сертификатов Node.js.
@@ -538,7 +539,7 @@ export function parseSessionSchedule(html: string): ExamEntry[] {
     });
   });
 
-  return exams;
+  return sortExamsChronologically(exams);
 }
 
 const EXAM_TTL_HOURS = 6;

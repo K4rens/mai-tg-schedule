@@ -47,6 +47,7 @@ const cheerio = __importStar(require("cheerio"));
 const https_1 = __importDefault(require("https"));
 const node_fetch_1 = __importDefault(require("node-fetch"));
 const supabase_js_1 = require("@supabase/supabase-js");
+const formatter_1 = require("./formatter");
 // Сайт МАИ использует сертификат Минцифры (Russian Trusted Root CA),
 // которого нет в стандартном наборе сертификатов Node.js.
 // Используем отдельный агент только для запросов к mai.ru.
@@ -465,7 +466,7 @@ function parseSessionSchedule(html) {
             });
         });
     });
-    return exams;
+    return (0, formatter_1.sortExamsChronologically)(exams);
 }
 const EXAM_TTL_HOURS = 6;
 const EMPTY_EXAM_TTL_MINUTES = 30;
