@@ -44,8 +44,13 @@ exports.parseSessionSchedule = parseSessionSchedule;
 exports.forceUpdateExams = forceUpdateExams;
 exports.getExamSchedule = getExamSchedule;
 const cheerio = __importStar(require("cheerio"));
+const https_1 = __importDefault(require("https"));
 const node_fetch_1 = __importDefault(require("node-fetch"));
 const supabase_js_1 = require("@supabase/supabase-js");
+// Сайт МАИ использует сертификат Минцифры (Russian Trusted Root CA),
+// которого нет в стандартном наборе сертификатов Node.js.
+// Используем отдельный агент только для запросов к mai.ru.
+const maiAgent = new https_1.default.Agent({ rejectUnauthorized: false });
 const supabase = (0, supabase_js_1.createClient)(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 let cachedSession = null;
 let sessionExpiry = 0;
@@ -64,6 +69,7 @@ async function getSession() {
                     Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                     "Accept-Language": "ru-RU,ru;q=0.9",
                 },
+                agent: maiAgent,
                 redirect: "follow",
             });
             const setCookie = response.headers.get("set-cookie") || "";
@@ -81,16 +87,14 @@ async function getSession() {
 function getWeekNumber(date) {
     const d = new Date(date);
     d.setHours(0, 0, 0, 0);
-    const month = d.getMonth(); // 0-11
+    const month = d.getMonth();
     const year = d.getFullYear();
     let anchorDate;
     if (month >= 7) {
-        // Начиная с августа (7) считаем, что идет Осенний семестр
-        anchorDate = new Date(year, 8, 1); // 1 сентября
+        anchorDate = new Date(year, 8, 1);
     }
     else {
-        // Весенний семестр
-        anchorDate = new Date(year, 1, 9); // ~9 февраля
+        anchorDate = new Date(year, 1, 9);
     }
     const anchorDay = anchorDate.getDay();
     const anchorDiff = anchorDay === 0 ? -6 : 1 - anchorDay;
@@ -102,7 +106,6 @@ function getWeekNumber(date) {
     const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
     return Math.max(1, 1 + diffWeeks);
 }
-// Обертка с логикой повторных попыток (Retry)
 async function fetchFromMAI(group, weekNum, retries = 5, delayMs = 1500) {
     for (let attempt = 1; attempt <= retries; attempt++) {
         try {
@@ -110,17 +113,14 @@ async function fetchFromMAI(group, weekNum, retries = 5, delayMs = 1500) {
         }
         catch (err) {
             console.log(`⚠️ Попытка ${attempt}/${retries} не удалась для ${group} (неделя ${weekNum}): ${err.message}`);
-            // Если это последняя попытка или группа реально не найдена (302 редирект), пробрасываем ошибку дальше
             if (attempt === retries || err.message === "GROUP_NOT_FOUND") {
                 throw err;
             }
-            // Ждем перед следующим запросом
             await new Promise((r) => setTimeout(r, delayMs));
         }
     }
     throw new Error("MAI_SITE_TIMEOUT");
 }
-// Функция одиночного запроса с защитой от сломанного кэша
 async function _fetchFromMAIOnce(group, weekNum) {
     const encoded = encodeURIComponent(group);
     const url = `https://mai.ru/education/studies/schedule/index.php?group=${encoded}&week=${weekNum}`;
@@ -137,6 +137,7 @@ async function _fetchFromMAIOnce(group, weekNum) {
                 Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=${sessId}; cookie_message=1`,
             },
             signal: controller.signal,
+            agent: maiAgent,
             redirect: "manual",
         });
         let response = await doRequest(phpSessId);
@@ -148,16 +149,13 @@ async function _fetchFromMAIOnce(group, weekNum) {
             if (response.status === 302)
                 throw new Error("GROUP_NOT_FOUND");
         }
-        // --- ФИКС 1: Защита от ошибок сервера МАИ (502, 504 и тд) ---
         if (!response.ok) {
             throw new Error(`MAI_SERVER_ERROR_${response.status}`);
         }
         const html = await response.text();
-        // --- ФИКС 2: Защита от левых страниц (заглушки провайдеров/Cloudflare) ---
         if (!html.includes("mb-4") && !html.includes("Расписание")) {
             throw new Error("INVALID_HTML_RESPONSE");
         }
-        // Если страница МАИ нормальная, но пар реально нет - возвращаем пустую неделю
         if (!html.includes("step-item")) {
             return new Map();
         }
@@ -376,6 +374,7 @@ async function _fetchSessionFromMAIOnce(group) {
                 Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=${sessId}; cookie_message=1`,
             },
             signal: controller.signal,
+            agent: maiAgent,
             redirect: "manual",
         });
         let response = await doRequest(phpSessId);
@@ -425,8 +424,6 @@ function parseSessionSchedule(html) {
         $item.find(".step-content > .mb-4").each((_, examEl) => {
             const $exam = $(examEl);
             const $p = $exam.find("p.mb-2").first().clone();
-            // На сайте МАИ у span бывает опечатка в атрибуте `сlass` (кириллическая `с`),
-            // поэтому ищем тег span напрямую, а не по классу `.badge`
             const rawType = $p.find("span").text().trim();
             $p.find("span").remove();
             const subject = $p.text().replace(/\s+/g, " ").trim();

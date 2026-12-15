@@ -1,7 +1,13 @@
 import * as cheerio from "cheerio";
+import https from "https";
 import nodeFetch from "node-fetch";
 import { createClient } from "@supabase/supabase-js";
 import { Lesson, ExamEntry } from "./types";
+
+// Сайт МАИ использует сертификат Минцифры (Russian Trusted Root CA),
+// которого нет в стандартном наборе сертификатов Node.js.
+// Используем отдельный агент только для запросов к mai.ru.
+const maiAgent = new https.Agent({ rejectUnauthorized: false });
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -29,6 +35,7 @@ async function getSession(): Promise<string> {
               "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "ru-RU,ru;q=0.9",
           },
+          agent: maiAgent,
           redirect: "follow",
         },
       );
@@ -125,6 +132,7 @@ async function _fetchFromMAIOnce(
           Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=${sessId}; cookie_message=1`,
         },
         signal: controller.signal as any,
+        agent: maiAgent,
         redirect: "manual",
       });
 
@@ -425,6 +433,7 @@ async function _fetchSessionFromMAIOnce(group: string): Promise<ExamEntry[]> {
           Cookie: `schedule-st-group=${encoded}; schedule-group-cache=2.3; PHPSESSID=${sessId}; cookie_message=1`,
         },
         signal: controller.signal as any,
+        agent: maiAgent,
         redirect: "manual",
       });
 

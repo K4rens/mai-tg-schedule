@@ -46,7 +46,6 @@ if (!BOT_TOKEN) {
     process.exit(1);
 }
 const bot = new telegraf_1.Telegraf(BOT_TOKEN);
-// --- ТОТАЛЬНОЕ ЛОГИРОВАНИЕ ВСЕХ ДЕЙСТВИЙ ---
 bot.use(async (ctx, next) => {
     const userName = ctx.from?.username
         ? `@${ctx.from.username}`
@@ -58,9 +57,8 @@ bot.use(async (ctx, next) => {
     else if (ctx.callbackQuery && "data" in ctx.callbackQuery) {
         console.log(`👆 [КНОПКА] ${userName} (${userId}) нажал: ${ctx.callbackQuery.data}`);
     }
-    return next(); // Передаем запрос дальше в обработчики
+    return next();
 });
-// ------------------------------------------
 bot.catch((err, ctx) => {
     console.error(`[Global Error] Ошибка в апдейте ${ctx.updateType}:`, err);
 });
@@ -210,20 +208,17 @@ bot.command("stats", async (ctx) => {
         const diff = s.count - s.lastCount;
         const badge = s.lastCount === 0 ? " (new)" : diff > 0 ? ` (+${diff})` : "";
         const line = `${i + 1}. ${name} — ${s.count} запросов${badge}\n`;
-        // Если текущий кусок + новая строка превышают безопасный лимит Телеграма (~4000 символов)
         if (currentChunk.length + line.length > 4000) {
-            chunks.push(currentChunk); // Сохраняем готовый кусок
-            currentChunk = line; // Начинаем новый кусок
+            chunks.push(currentChunk);
+            currentChunk = line;
         }
         else {
             currentChunk += line;
         }
     });
-    // Не забываем добавить последний кусок, если в нем что-то осталось
     if (currentChunk.length > 0) {
         chunks.push(currentChunk);
     }
-    // Отправляем все собранные куски по очереди
     for (const chunk of chunks) {
         await ctx.reply(chunk);
     }

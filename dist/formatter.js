@@ -28,13 +28,10 @@ function formatDayBlock(date, lessons) {
             .replace(/\n/g, " ")
             .replace(/\s+/g, " ")
             .trim();
-        // --- ТОЧЕЧНЫЙ ХАК ДЛЯ ИНДИВИДУАЛЬНЫХ ТРАЕКТОРИЙ ---
         if (cleanSubject.startsWith("Занятие в группах индивидуальных траекторий.")) {
             const parts = cleanSubject.split(". ");
             if (parts.length >= 2) {
-                // Выводим первую часть с точкой
                 lines.push(`>${escape(parts[0] + ".")}`);
-                // Выводим вторую часть на новой строке
                 lines.push(`>${escape(parts.slice(1).join(". "))}`);
             }
             else {
@@ -44,7 +41,6 @@ function formatDayBlock(date, lessons) {
         else {
             lines.push(`>${escape(cleanSubject)}`);
         }
-        // -------------------------------------------------
         if (lesson.teacher && lesson.teacher.trim() !== "") {
             const cleanTeacher = lesson.teacher
                 .replace(/\n/g, " ")
@@ -117,7 +113,6 @@ function formatExamsSchedule(group, exams) {
             if (typeAndTime) {
                 lines.push(`>${escapeMarkdown(typeAndTime)}`);
             }
-            // На всякий случай добавил этот же хак и в расписание экзаменов
             if (cleanSubject.startsWith("Занятие в группах индивидуальных траекторий.")) {
                 const parts = cleanSubject.split(". ");
                 if (parts.length >= 2) {
